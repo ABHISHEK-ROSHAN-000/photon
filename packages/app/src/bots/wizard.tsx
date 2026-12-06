@@ -114,7 +114,8 @@ export function BotWizard(props: {
       <DialogHeader>
         <DialogTitleGroup title={language.t("bot.wizard.title")} description={language.t("bot.wizard.description")} />
       </DialogHeader>
-      <DialogBody class="flex flex-col gap-4 overflow-y-auto px-5 pb-2">
+      <DialogBody>
+        <div data-scrollable class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-2">
         <div class="flex flex-wrap items-center gap-1.5">
           <span class={label}>{language.t("bot.wizard.template")}</span>
           <For each={TEMPLATES}>
@@ -176,7 +177,7 @@ export function BotWizard(props: {
           <Textarea
             id="bot-wizard-persona"
             class="w-full"
-            rows={4}
+            rows={3}
             value={state.persona}
             placeholder={language.t("bot.field.personaPlaceholder")}
             onInput={(event) => setState("persona", event.currentTarget.value)}
@@ -184,7 +185,11 @@ export function BotWizard(props: {
         </div>
 
         <div class="flex items-start gap-4">
-          <BotAvatar botID="bot_preview" avatar={avatarValue()} name={state.name || undefined} class="size-16 shrink-0" />
+          <Show when={avatarValue()} keyed>
+            {(avatar) => (
+              <BotAvatar botID="bot_preview" avatar={avatar} name={state.name || undefined} class="size-14 shrink-0" />
+            )}
+          </Show>
           <div class="flex min-w-0 flex-1 flex-col gap-2">
             <div class="flex flex-wrap items-center gap-2">
               <span class={label}>{language.t("bot.field.avatar")}</span>
@@ -207,7 +212,7 @@ export function BotWizard(props: {
                     aria-pressed={state.avatar.silhouette === silhouette}
                     onClick={() => setState("avatar", { ...state.avatar, silhouette })}
                   >
-                    <BotAvatar botID="bot_preview" avatar={formatBotAvatarSpec({ ...state.avatar, silhouette })} class="size-7" />
+                    <BotAvatar botID="bot_preview" avatar={formatBotAvatarSpec({ ...state.avatar, silhouette })} class="size-8" />
                   </button>
                 )}
               </For>
@@ -224,7 +229,7 @@ export function BotWizard(props: {
                     aria-pressed={state.avatar.color === color}
                     onClick={() => setState("avatar", { ...state.avatar, color })}
                   >
-                    <BotAvatar botID="bot_preview" avatar={formatBotAvatarSpec({ ...state.avatar, color })} class="size-6" />
+                    <BotAvatar botID="bot_preview" avatar={formatBotAvatarSpec({ ...state.avatar, color })} class="size-7" />
                   </button>
                 )}
               </For>
@@ -234,19 +239,21 @@ export function BotWizard(props: {
 
         <div class="flex flex-col gap-2">
           <span class={label}>{language.t("bot.field.toolPreset")}</span>
-          <div class="flex flex-col gap-1" role="radiogroup" aria-label={language.t("bot.field.toolPreset")}>
+          <div class="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={language.t("bot.field.toolPreset")}>
             <For each={PRESETS}>
               {(preset) => (
                 <button
                   type="button"
                   role="radio"
                   aria-checked={state.toolPreset === preset}
-                  class="flex items-start gap-2.5 rounded-[8px] px-2 py-1.5 text-start hover:bg-v2-background-bg-layer-1"
-                  classList={{ "bg-v2-background-bg-layer-1": state.toolPreset === preset }}
+                  class="flex flex-col items-start gap-1.5 rounded-[8px] border border-transparent px-2.5 py-2 text-start hover:bg-v2-background-bg-layer-1"
+                  classList={{
+                    "bg-v2-background-bg-layer-1 border-v2-border-border-base": state.toolPreset === preset,
+                  }}
                   onClick={() => setState("toolPreset", preset)}
                 >
                   <span
-                    class="mt-1 flex size-3.5 shrink-0 items-center justify-center rounded-full border border-v2-border-border-base"
+                    class="flex size-3.5 shrink-0 items-center justify-center rounded-full border border-v2-border-border-base"
                     aria-hidden="true"
                   >
                     <Show when={state.toolPreset === preset}>
@@ -295,6 +302,7 @@ export function BotWizard(props: {
             {language.t("bot.error.create")}
           </p>
         </Show>
+        </div>
       </DialogBody>
       <DialogFooter>
         <Button variant="ghost" onClick={() => dialog.close()}>

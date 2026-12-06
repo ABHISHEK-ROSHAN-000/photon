@@ -109,7 +109,8 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
       <DialogHeader>
         <DialogTitleGroup title={bot().name} description={bot().description} />
       </DialogHeader>
-      <DialogBody class="flex flex-col gap-4 overflow-y-auto px-5 pb-2">
+      <DialogBody>
+        <div data-scrollable class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-2">
         <div class="flex items-center gap-3">
           <BotAvatar botID={bot().id} avatar={bot().avatar} name={bot().name} class="size-12 shrink-0" />
           <div class="flex min-w-0 flex-col gap-0.5">
@@ -165,7 +166,7 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
               <Textarea
                 id="bot-details-persona"
                 class="w-full"
-                rows={4}
+                rows={3}
                 value={state.persona}
                 onInput={(event) => setState("persona", event.currentTarget.value)}
               />
@@ -381,6 +382,7 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
             {language.t("bot.error.action")}
           </p>
         </Show>
+        </div>
       </DialogBody>
       <DialogFooter>
         <Button variant="ghost" onClick={() => dialog.close()}>
