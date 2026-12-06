@@ -47,7 +47,7 @@ describe("readLocalImage", () => {
     expect(requests[0].url.pathname).toBe(`/api/fs/read/${encoded}`)
     expect([...requests[0].url.searchParams]).toEqual([["location[directory]", directory]])
     expect(requests[0].init?.method).toBe("GET")
-    expect(new Headers(requests[0].init?.headers).get("authorization")).toBe(`Basic ${btoa("opencode:secret")}`)
+    expect(new Headers(requests[0].init?.headers).get("authorization")).toBe(`Basic ${btoa("photon:secret")}`)
     expect(new Headers(requests[0].init?.headers).has("x-opencode-capabilities")).toBe(false)
     expect(requests[0].init?.signal).toBe(signal)
   })
@@ -59,7 +59,7 @@ describe("readLocalImage", () => {
     expect(blob?.type).toBe("image/png")
     expect(requests[0].url.pathname).toBe("/api/experimental/machine/file/read")
     expect([...requests[0].url.searchParams]).toEqual([["path", "win:C:/Users/me/screen #1.png"]])
-    expect(new Headers(requests[0].init?.headers).get("authorization")).toBe(`Basic ${btoa("opencode:secret")}`)
+    expect(new Headers(requests[0].init?.headers).get("authorization")).toBe(`Basic ${btoa("photon:secret")}`)
   })
 
   test("preserves literal percent escapes and encodes the supplied relative location", async () => {
@@ -194,7 +194,7 @@ describe("readLocalImage", () => {
       expect(cache.peek(`media:${hashA}`, "image/png")).toBe(first)
       expect(requests).toHaveLength(1)
       expect(requests[0].url.pathname).toBe(`/api/experimental/media/${hashA}`)
-      expect(new Headers(requests[0].init?.headers).get("authorization")).toBe(`Basic ${btoa("opencode:secret")}`)
+      expect(new Headers(requests[0].init?.headers).get("authorization")).toBe(`Basic ${btoa("photon:secret")}`)
 
       const urlB = await cache.load(`media:${hashB}`, "image/png")
       expect(urlB).toStartWith("blob:")

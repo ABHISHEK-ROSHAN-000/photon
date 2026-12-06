@@ -4,10 +4,8 @@
   "version": "2.4.5",
   "type": "module",
   "license": "MIT",
-  "homepage": "https://opencode.ai",
   "author": {
-    "name": "OpenCode",
-    "email": "hello@opencode.ai"
+    "name": "Photon"
   },
   "scripts": {
     "typecheck": "bun check --no-script -b",

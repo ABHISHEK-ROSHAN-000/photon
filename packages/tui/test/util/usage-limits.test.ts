@@ -139,12 +139,8 @@ describe("util.usage-limits", () => {
     expect(refusalReset({ response: { body: "{}" } })).toBeUndefined()
   })
 
-  test("a Go limit links to its workspace's Go page for new and migrated workspaces", () => {
-    const body = (workspace: string) => ({ response: { body: JSON.stringify({ metadata: { workspace } }) } })
-    expect(goLimitLink(body("org_01JXYZ7Q2M"))).toBe("https://opencode.ai/console/org_01JXYZ7Q2M/go")
-    expect(goLimitLink(body("wrk_legacy"))).toBe("https://opencode.ai/console/wrk_legacy/go")
-    expect(goLimitLink(body("acct_other"))).toBe("https://opencode.ai/console")
-    expect(goLimitLink({ response: { body: "{}" } })).toBe("https://opencode.ai/console")
+  test("a Go limit links to the Photon project page", () => {
+    expect(goLimitLink()).toBe("https://github.com/ABHISHEK-ROSHAN-000/photon")
   })
 
   test("a monthly Go limit keeps its reset weeks out", () => {

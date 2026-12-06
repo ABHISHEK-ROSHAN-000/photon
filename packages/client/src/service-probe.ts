@@ -41,7 +41,9 @@ function fail(message: string) {
  * always resolve the same registration path.
  */
 export function fallback() {
-  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), "opencode", "service.json")
+  if (process.env["PHOTON_HOME"]) return join(process.env["PHOTON_HOME"], "state", "service.json")
+  if (!process.env["OPENCODE_TEST_HOME"]) return join(homedir(), ".photon", "state", "service.json")
+  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), "photon", "service.json")
 }
 
 /** Whether two registrations describe the same service instance. */
@@ -53,7 +55,7 @@ export function same(left: Info, right: Info) {
 export async function probeResult(info: Info, timeout = defaultEnsureTiming.requestTimeout) {
   const endpoint = {
     url: info.url,
-    auth: info.password === undefined ? undefined : { type: "basic", username: "opencode", password: info.password },
+    auth: info.password === undefined ? undefined : { type: "basic", username: "photon", password: info.password },
   } satisfies Endpoint
   const signal = AbortSignal.timeout(timeout)
   const result = await fetch(new URL("/api/info", info.url), { headers: headers(endpoint), signal })

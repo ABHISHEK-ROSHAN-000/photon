@@ -87,7 +87,7 @@ async function cli(args: string[], env: Record<string, string> = {}, entry = "fi
   const root = await mkdtemp(path.join(os.tmpdir(), "opencode-upgrade-"))
   try {
     const child = Bun.spawn(
-      [process.execPath, "--define", 'OPENCODE_VERSION="0.0.0-beta-old"', path.join(import.meta.dir, entry), ...args],
+      [process.execPath, "--define", 'OPENCODE_VERSION:"0.0.0-beta-old"', path.join(import.meta.dir, entry), ...args],
       {
         cwd: path.join(import.meta.dir, ".."),
         env: {
@@ -98,6 +98,7 @@ async function cli(args: string[], env: Record<string, string> = {}, entry = "fi
           XDG_CACHE_HOME: path.join(root, "cache"),
           XDG_STATE_HOME: path.join(root, "state"),
           OPENCODE_DISABLE_AUTOUPDATE: "1",
+          PHOTON_UPDATES: "1",
           ...env,
         },
         stdout: "pipe",

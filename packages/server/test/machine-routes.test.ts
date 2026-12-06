@@ -25,7 +25,7 @@ import { ServerAuth } from "../src/auth"
 import { ServerProcess } from "../src/process"
 import { serveRoutes } from "./fixture/routes"
 
-const authorization = `Basic ${btoa("opencode:secret")}`
+const authorization = `Basic ${btoa("photon:secret")}`
 
 const start = Effect.fnUntraced(function* (machines: boolean) {
   const directory = (yield* tmpdirScoped("opencode-machine-routes-")).path
@@ -684,9 +684,9 @@ it.live("a file ticket reads its one path without credentials and authenticates 
     const elsewhere = [
       yield* get(`/api/experimental/machine/file/list?${new URLSearchParams({ path, ticket })}`),
       yield* get(`/api/experimental/machine?${new URLSearchParams({ ticket })}`),
-      yield* get(read({ path }), { authorization: `Basic ${btoa(`opencode:${ticket}`)}` }),
+      yield* get(read({ path }), { authorization: `Basic ${btoa(`photon:${ticket}`)}` }),
       yield* get(`/api/experimental/machine/file/list?${new URLSearchParams({ path })}`, {
-        authorization: `Basic ${btoa(`opencode:${ticket}`)}`,
+        authorization: `Basic ${btoa(`photon:${ticket}`)}`,
       }),
     ]
     expect(elsewhere.map((response) => response.status)).toEqual([401, 401, 401, 401])

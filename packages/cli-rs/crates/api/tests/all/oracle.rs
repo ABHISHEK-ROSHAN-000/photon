@@ -30,7 +30,7 @@ async fn requests_match_the_typescript_client() {
     let record = Arc::new(Record::default());
     let client = Client::with_transport("http://127.0.0.1:4096/prefix", record.clone())
         .unwrap()
-        .auth(Auth::Basic { username: "opencode".to_owned(), password: "secret".to_owned() });
+        .auth(Auth::Basic { username: "photon".to_owned(), password: "secret".to_owned() });
     let location = |directory: &str| Some(LocationQueryInput { directory: Some(directory.to_owned()) });
     let _ = client.config_get(&ConfigGetInput { location: location("/tmp/a b&c=d") }).await;
     let _ = client

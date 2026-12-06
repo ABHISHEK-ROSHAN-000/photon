@@ -74,7 +74,7 @@ export async function startFakeServer(options: Options = {}) {
       streams.clear()
     })
   const password = crypto.randomUUID()
-  const authorization = "Basic " + Buffer.from(`opencode:${password}`).toString("base64")
+  const authorization = "Basic " + Buffer.from(`photon:${password}`).toString("base64")
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,

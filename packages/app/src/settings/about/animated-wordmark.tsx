@@ -2,9 +2,9 @@ import { createEffect, For, on, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { prefersReducedMotion } from "@opencode/ui/motion"
 
-const target = ["o", "p", "e", "n", "c", "o", "d", "e"] as const
+const target = ["p", "h", "o", "t", "o", "n"] as const
 
-const choices = ["o", "p", "e", "n", "c", "d"] as const
+const choices = ["p", "h", "o", "t", "n"] as const
 
 export function AnimatedWordmark(props: { active: boolean }) {
   const [state, setState] = createStore({ letters: [...target] })
@@ -50,34 +50,30 @@ export function AnimatedWordmark(props: { active: boolean }) {
   return (
     <svg class="settings-about-wordmark" viewBox="0 0 234 42" aria-hidden="true">
       <defs>
-        <symbol id="settings-about-letter-o" viewBox="0 0 24 42">
-          <path class="settings-about-letter-shadow" d="M18 30H6V18H18V30Z" />
-          <path d="M18 12H6V30H18V12ZM24 36H0V6H24V36Z" />
-        </symbol>
         <symbol id="settings-about-letter-p" viewBox="0 0 24 42">
           <path class="settings-about-letter-shadow" d="M18 30H6V18H18V30Z" />
           <path d="M6 30H18V12H6V30ZM24 36H6V42H0V6H24V36Z" />
         </symbol>
-        <symbol id="settings-about-letter-e" viewBox="0 0 24 42">
-          <path class="settings-about-letter-shadow" d="M24 24V30H6V24H24Z" />
-          <path d="M24 24H6V30H24V36H0V6H24V24ZM6 18H18V12H6V18Z" />
+        <symbol id="settings-about-letter-h" viewBox="0 0 24 42">
+          <path class="settings-about-letter-shadow" d="M18 18H6V12H18V18Z" />
+          <path d="M6 36H0V6H6V36ZM24 36H18V12H24V36ZM18 18H6V12H18V18Z" />
+        </symbol>
+        <symbol id="settings-about-letter-o" viewBox="0 0 24 42">
+          <path class="settings-about-letter-shadow" d="M18 30H6V18H18V30Z" />
+          <path d="M18 12H6V30H18V12ZM24 36H0V6H24V36Z" />
+        </symbol>
+        <symbol id="settings-about-letter-t" viewBox="0 0 24 42">
+          <path class="settings-about-letter-shadow" d="M24 12H0V6H24V12Z" />
+          <path d="M12 36H6V6H12V36ZM24 12H0V6H24V12Z" />
         </symbol>
         <symbol id="settings-about-letter-n" viewBox="0 0 24 42">
           <path class="settings-about-letter-shadow" d="M18 36H6V18H18V36Z" />
           <path d="M18 12H6V36H0V6H18V12ZM24 36H18V12H24V36Z" />
         </symbol>
-        <symbol id="settings-about-letter-c" viewBox="0 0 24 42">
-          <path class="settings-about-letter-shadow" d="M24 30H6V18H24V30Z" />
-          <path d="M24 12H6V30H24V36H0V6H24V12Z" />
-        </symbol>
-        <symbol id="settings-about-letter-d" viewBox="0 0 24 42">
-          <path class="settings-about-letter-shadow" d="M18 30H6V18H18V30Z" />
-          <path d="M18 12H6V30H18V12ZM24 36H0V6H18V0H24V36Z" />
-        </symbol>
       </defs>
       <For each={state.letters}>
         {(letter, index) => (
-          <use href={`#settings-about-letter-${letter}`} x={index() * 30} width="24" height="42" />
+          <use href={`#settings-about-letter-${letter}`} x={30 + index() * 30} width="24" height="42" />
         )}
       </For>
     </svg>

@@ -395,7 +395,7 @@ async function runStep(
 // a history built by real turns. Returns the session IDs in order.
 async function createSessions(server: string, directory: string, sessions: NonNullable<SimScenario["sessions"]>) {
   const headers = {
-    authorization: `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`,
+    authorization: `Basic ${Buffer.from(`photon:${password}`).toString("base64")}`,
     "content-type": "application/json",
   }
   const api = async (method: string, route: string, body?: unknown) => {

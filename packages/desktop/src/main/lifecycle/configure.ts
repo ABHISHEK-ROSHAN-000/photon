@@ -81,7 +81,7 @@ export function acquireApplicationLock() {
 
 function createTestRoot() {
   const root = testOnboarding
-    ? path.join(tmpdir(), `opencode-onboarding-${randomUUID()}`)
+    ? path.join(tmpdir(), `photon-onboarding-${randomUUID()}`)
     : process.env.OPENCODE_DESKTOP_TEST_ROOT
 
   if (!root) return undefined

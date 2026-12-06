@@ -3,7 +3,7 @@ import type { ServerConfig } from "@opencode/schema/mcp"
 import { Option, Result, Schema } from "effect"
 import { Base64Url } from "effect/encoding"
 
-const CONSOLE_URL = "https://opencode.ai/console"
+const CONSOLE_URL = "https://github.com/ABHISHEK-ROSHAN-000/photon"
 
 const decodeGatewayClaims = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ w: Schema.String })))
 
@@ -57,7 +57,7 @@ export function consoleMcpLinks(item: ConsoleMcp) {
 
 /**
  * Where a Console skill is managed. Skills have no source field yet, so a virtual `skill://` skill counts as Console's
- * while Console is signed in, except the ones OpenCode ships. The page of one skill needs Console's internal ID, which
+ * while Console is signed in, except the ones Photon ships. The page of one skill needs Console's internal ID, which
  * the app doesn't receive, so the link opens Console's skills filtered to this one.
  */
 export function consoleSkillLink(

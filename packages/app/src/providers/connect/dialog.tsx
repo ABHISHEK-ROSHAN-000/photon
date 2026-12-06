@@ -265,7 +265,7 @@ export const DialogConnectProvider: Component<{
 
 const CLAUDE_CODE_SETUP_URL = "https://code.claude.com/docs/en/setup"
 
-const CONSOLE_URL = "https://opencode.ai/console"
+const CONSOLE_URL = "https://github.com/ABHISHEK-ROSHAN-000/photon"
 
 const STEP_CLASS =
   "flex flex-col items-start gap-5 px-2 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted"
@@ -297,7 +297,7 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
     filter: "",
   })
 
-  // MCP servers are connected and managed from the MCP dialog, not here. OpenCode Go connects through OpenCode, so
+  // MCP servers are connected and managed from the MCP dialog, not here. Photon Go connects through Photon, so
   // it's only listed for people who already saved a Go key.
   const all = createMemo(() => {
     const query = store.filter.trim().toLowerCase()
@@ -997,7 +997,7 @@ function ProviderSteps(props: { provider: string; controller: ProviderDialogCont
     if (index !== undefined) props.controller.input({ type: "method.selected", index })
   }
 
-  // OpenCode's first screen: the account sign-in brings the workspace, Go and usage; an API key only brings models.
+  // Photon's first screen: the account sign-in brings the workspace, Go and usage; an API key only brings models.
   function ConsoleStart(input: { body: Extract<ProviderDialogBody, { kind: "console-start" }> }) {
     return (
       <div data-component="console-start" class={`${STEP_CLASS} pt-2`}>

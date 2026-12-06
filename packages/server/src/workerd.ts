@@ -71,7 +71,7 @@ export interface Options {
    */
   readonly state?: WorkerdMachineLink.State
   readonly app?: ServerOptions["app"]
-  /** Enforces HTTP Basic auth (user `opencode`) on every route but the machine link; omit to serve unauthenticated. */
+  /** Enforces HTTP Basic auth (user `photon`) on every route but the machine link; omit to serve unauthenticated. */
   readonly password?: string
   /** Extra browser origins allowed to call the API across sites, on top of localhost and opencode.ai. */
   readonly cors?: ServerOptions["cors"]

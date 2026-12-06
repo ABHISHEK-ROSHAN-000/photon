@@ -28,7 +28,7 @@ pub enum Auth {
 impl Auth {
     /// Basic credentials with the user name the CLI uses for its local service.
     pub fn password(password: impl Into<String>) -> Self {
-        Self::Basic { username: "opencode".to_owned(), password: password.into() }
+        Self::Basic { username: "photon".to_owned(), password: password.into() }
     }
 
     /// `base64(username:password)`, the value of the header after `Basic ` and of `auth_token`.
@@ -415,8 +415,8 @@ mod tests {
     fn a_request_stays_on_the_configured_origin() {
         let base = Client::new("https://server.invalid:4096/base").unwrap();
         let credentials = [
-            Auth::Basic { username: "opencode".into(), password: "secret".into() },
-            Auth::Query { username: "opencode".into(), password: "secret".into() },
+            Auth::Basic { username: "photon".into(), password: "secret".into() },
+            Auth::Query { username: "photon".into(), password: "secret".into() },
         ];
         for auth in credentials {
             let client = base.clone().auth(auth);

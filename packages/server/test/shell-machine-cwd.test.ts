@@ -5,7 +5,7 @@ import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { serveRoutes } from "./fixture/routes"
 
-const authorization = `Basic ${btoa("opencode:secret")}`
+const authorization = `Basic ${btoa("photon:secret")}`
 
 const start = Effect.fnUntraced(function* () {
   const directory = (yield* tmpdirScoped("opencode-shell-machine-")).path

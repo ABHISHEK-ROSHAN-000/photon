@@ -9,12 +9,24 @@ import { roots } from "#global-roots"
 import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
 
-const app = "opencode"
-const { data, cache, config, state, tmp } = roots(app)
+// Photon keeps one product root (default ~/.photon) in normal runs. PHOTON_HOME moves it.
+// Tests keep the historical XDG layout under their isolated test home so existing fixtures stay valid.
+const testHome = process.env.PHOTON_TEST_HOME ?? process.env.OPENCODE_TEST_HOME
+const productRoot = process.env.PHOTON_HOME ?? (testHome ? undefined : path.join(os.homedir(), ".photon"))
+const base = productRoot
+  ? {
+      data: path.join(productRoot, "data"),
+      cache: path.join(productRoot, "cache"),
+      config: path.join(productRoot, "config"),
+      state: path.join(productRoot, "state"),
+      tmp: path.join(productRoot, "tmp"),
+    }
+  : roots(testHome ? "opencode" : "photon")
+const { data, cache, config, state, tmp } = base
 
 const paths = {
   get home() {
-    return process.env.OPENCODE_TEST_HOME ?? os.homedir()
+    return process.env.PHOTON_TEST_HOME ?? process.env.OPENCODE_TEST_HOME ?? os.homedir()
   },
   data,
   bin: path.join(cache, "bin"),
@@ -76,7 +88,9 @@ const acquire = (input: Partial<Interface>) =>
 
 const layer = Layer.effect(
   Service,
-  Effect.suspend(() => acquire({ config: process.env.OPENCODE_CONFIG_DIR ?? Path.config })),
+  Effect.suspend(() =>
+    acquire({ config: process.env.PHOTON_CONFIG_DIR ?? process.env.OPENCODE_CONFIG_DIR ?? Path.config }),
+  ),
 )
 
 export const node = makeGlobalNode({ service: Service, layer: layer, deps: [] })

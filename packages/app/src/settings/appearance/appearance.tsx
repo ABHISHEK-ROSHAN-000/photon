@@ -114,7 +114,7 @@ export const SettingsAppearance: Component = () => {
               description={
                 <>
                   {language.t("settings.general.row.theme.description")}{" "}
-                  <ExternalLink class="settings-link" href="https://opencode.ai/docs/themes">
+                  <ExternalLink class="settings-link" href="https://github.com/ABHISHEK-ROSHAN-000/photon">
                     {language.t("common.learnMore")}
                   </ExternalLink>
                 </>

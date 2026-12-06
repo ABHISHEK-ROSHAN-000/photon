@@ -6,7 +6,7 @@ import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { ServerProcess } from "../src/process"
 
-const authorization = `Basic ${btoa("opencode:secret")}`
+const authorization = `Basic ${btoa("photon:secret")}`
 const id = "12345678-1234-1234-1234-123456789abc"
 const relay = "https://relay.example.com"
 

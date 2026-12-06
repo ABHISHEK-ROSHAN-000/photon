@@ -116,7 +116,7 @@ export type Interface<H extends RequestHandler = RequestHandler> = Effect.Succes
 
 function withPassword(fetch: typeof globalThis.fetch, password: string | undefined) {
   if (!password) return fetch
-  const authorization = `Basic ${Base64.encode(`opencode:${password}`)}`
+  const authorization = `Basic ${Base64.encode(`photon:${password}`)}`
   return Object.assign(
     (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init)

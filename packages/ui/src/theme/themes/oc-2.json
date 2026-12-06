@@ -1,6 +1,6 @@
 {
-  "$schema": "https://opencode.ai/desktop-theme.json",
-  "name": "OpenCode",
+  "$schema": "https://photon.invalid/desktop-theme.json",
+  "name": "Photon",
   "id": "oc-2",
   "light": {
     "palette": {

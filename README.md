@@ -1,114 +1,74 @@
-<p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
-</p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+# Photon
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+Photon is a local-first AI staff for your computer. It runs as a local daemon with a desktop app, CLI, and TUI, and keeps its data under `~/.photon`.
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+Photon is an independent product codebase. It uses an open source coding engine as an internal foundation, but it is not an upstream fork and has no hosted Photon account, update, or telemetry service.
 
----
+## Status
 
-### Installation
+Photon is in early development. Phase 0 establishes product identity and isolation; the bot domain, connectors, vault, audit, and memory APIs are built milestone by milestone. Interfaces may change.
+
+## Requirements
+
+- Bun 1.4 or newer
+- Windows, macOS, or Linux
+- A model provider API key or a compatible local endpoint
+
+No hosted Photon account is required.
+
+## Develop
 
 ```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
-
-# Package managers
-npm i -g @opencode/cli@latest      # or bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS and Linux (recommended, always up to date)
-brew install opencode              # macOS and Linux (official brew formula, updated less)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # Any OS
-nix run github:anomalyco/opencode  # Nix
+bun install
+bun run dev
 ```
 
-> [!TIP]
-> Remove versions older than 0.1.x before installing.
-
-### Desktop App (BETA)
-
-OpenCode is also available as a desktop application. Download it from [opencode.ai/download](https://opencode.ai/download).
-
-| Platform              | Download                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm`, or `.AppImage`     |
+`bun run dev` opens the terminal UI. Other entry points:
 
 ```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
+bun run dev:desktop   # Electron desktop app
+bun run dev:web       # Browser UI
 ```
 
-#### Installation Directory
+Photon uses `~/.photon` for its data and service state. The local server listens on port `27182` by default, with channel fallbacks when that port is busy. Basic auth uses the username `photon`.
 
-The install script installs OpenCode to `$HOME/.opencode/bin`.
+Set `PHOTON_HOME` to run an isolated instance without touching your normal Photon data or service. Set `PHOTON_PASSWORD` to choose the local password for an isolated run.
 
-### Agents
+## Build
 
-OpenCode includes two built-in agents you can switch between with the `Tab` key.
+Build the CLI from its package directory:
 
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
+```bash
+cd packages/cli
+bun run build
+```
 
-Also included is a **general** subagent for complex searches and multistep tasks.
-This is used internally and can be invoked using `@general` in messages.
+Install a binary you built locally:
 
-Learn more about [agents](https://opencode.ai/docs/agents).
+```bash
+./install --binary /path/to/photon
+```
 
-### Documentation
+Photon does not publish release artifacts yet, so the installer has no download mode and `photon upgrade` is disabled. Builds are not auto-updated.
 
-For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/docs).
+The desktop app is built and packed from `packages/desktop`:
 
-### Contributing
+```bash
+cd packages/desktop
+bun run build
+bun run pack
+```
 
-If you're interested in contributing to OpenCode, please read our [contributing docs](./CONTRIBUTING.md) before submitting a pull request.
+## Configuration
 
-### Building on OpenCode
+Photon reads the existing JSON configuration format. Global data and service state live under `~/.photon`; project configuration stays with the project. Do not put credentials in configuration files. The vault and connector APIs are part of the product roadmap.
 
-If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
+## Security
 
----
+Photon is designed around local ownership: bots, routines, approvals, audit, and credentials stay on your machine. Hosted provider and updater integrations are disabled by default.
 
-**Join our community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for upstream attribution.

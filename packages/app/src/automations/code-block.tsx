@@ -1,5 +1,5 @@
 import { codeToHtml, isSupportedLanguage } from "@pierre/highlights"
-import { OpenCodeTheme } from "@opencode/ui/context/highlight-theme"
+import { PhotonTheme } from "@opencode/ui/context/highlight-theme"
 import { Icon } from "@opencode/ui/icon"
 import { Tooltip } from "@opencode/ui/tooltip"
 import { createMemo, createSignal, onCleanup, Show, type JSX } from "solid-js"
@@ -14,7 +14,7 @@ export function HighlightedCode(props: { code: string; lang: string; class?: str
     decoder.decode(
       codeToHtml(props.code, {
         lang: isSupportedLanguage(props.lang) ? props.lang : "text",
-        theme: OpenCodeTheme,
+        theme: PhotonTheme,
       }),
     ),
   )

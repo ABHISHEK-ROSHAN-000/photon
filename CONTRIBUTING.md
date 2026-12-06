@@ -1,112 +1,49 @@
-# Contributing to OpenCode
+# Contributing to Photon
 
-The changes most likely to be accepted are:
+Photon is in early development. Keep changes focused on one logical change,
+and preserve the product boundary described in [PRODUCT_PATCHES.md](PRODUCT_PATCHES.md).
 
-- Bug fixes
-- Additional LSPs and formatters
-- LLM performance improvements
-- Environment-specific fixes
-- Missing standard behavior
-- Documentation improvements
-
-UI and core product features require design review before implementation. If you are unsure whether a change fits, ask a maintainer or choose an issue labeled [`help wanted`](https://github.com/anomalyco/opencode/issues?q=is%3Aissue%20state%3Aopen%20label%3Ahelp-wanted), [`good first issue`](https://github.com/anomalyco/opencode/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22), [`bug`](https://github.com/anomalyco/opencode/issues?q=is%3Aissue%20state%3Aopen%20label%3Abug), or [`perf`](https://github.com/anomalyco/opencode/issues?q=is%3Aopen%20is%3Aissue%20label%3A%22perf%22).
-
-Want to take on an issue? Leave a comment and a maintainer may assign it unless it is already being worked on.
-
-> [!NOTE]
-> PRs that ignore these guardrails will likely be closed.
-
-## Adding Providers
-
-New providers should rarely require OpenCode changes. Add the provider to [models.dev](https://github.com/anomalyco/models.dev) first.
-
-## Development
-
-OpenCode requires the Bun version in the `packageManager` field of [`package.json`](./package.json) or newer. From the repository root:
+## Setup
 
 ```bash
 bun install
-bun dev [directory]
 ```
 
-`bun dev` runs the V2 CLI and TUI. Pass a directory to open another project, or `.` to open this repository.
-
-To test a development TUI against your installed OpenCode V2 background service and live sessions:
+Run the app from the entry point you are changing:
 
 ```bash
-bun run dev:live [directory]
-```
-
-For web development, run the backend and app in separate terminals. Other interfaces have root scripts:
-
-```bash
-bun dev serve --port 4096
-bun run dev:web
+bun run dev
 bun run dev:desktop
-bun run dev:site
+bun run dev:web
 ```
 
-### Packages
+## Checks
 
-- `packages/schema`: shared wire and storage contracts
-- `packages/core`: domain behavior and persistence
-- `packages/protocol`: public API definitions
-- `packages/server`: HTTP server and runtime composition
-- `packages/client`: generated TypeScript clients
-- `packages/cli`: command-line entrypoint and service lifecycle
-- `packages/tui`: terminal interface
-- `packages/app`: shared web interface
-- `packages/desktop`: Electron desktop application
-- `packages/plugin`: plugin API
+Run `bun run check` from the repository root before opening a pull request.
+When changing GUI packages (`packages/app`, `packages/desktop`,
+`packages/gui-plugins`, `packages/plugin/src/gui`, `packages/ui`, or
+`packages/session-ui`), also run `bun run lint:changed`.
 
-### Verification
-
-Run typechecks, and tests where defined, from the affected package rather than the repository root:
+Tests run from package directories, not the repository root. For example:
 
 ```bash
-cd packages/core
+cd packages/cli
 bun run test
-bun typecheck
 ```
 
-Follow package-specific instructions in nearby `AGENTS.md` files. After changing the public Protocol or Server `HttpApi`, run `bun run generate` from `packages/client`; never edit generated client files directly.
+Use an isolated `PHOTON_HOME` when a test or manual check could start a service
+or write user data. Never restart or replace a live Photon or OpenCode service
+during development.
 
-Follow the repository [style guide](./AGENTS.md).
+## Pull requests
 
-## Pull Requests
+- Target the `main` branch.
+- Use a conventional title such as `fix(tui): keep the composer focused` or
+  `feat(core): add bot storage`.
+- Explain the user-visible effect and how you verified the change.
+- Do not add release artifacts, credentials, or local plan files.
 
-### Link Issues When Required
+## License
 
-Bug fixes, chores, and tests must reference an existing issue. Documentation, refactor, and feature PRs are exempt from the automated linked-issue check. When required, use `Fixes #123` or `Closes #123` in the PR description.
-
-Before implementing new functionality, open a feature request describing the problem, why it belongs in OpenCode, and your proposed approach if you have one. Wait for design approval before opening the implementation PR.
-
-Base branches on `dev` and complete the provided pull request template.
-
-### Keep It Focused
-
-- Keep PRs small and focused.
-- Explain the problem and why the change fixes it.
-- Check whether the functionality already exists.
-- For UI changes, include before-and-after screenshots or video.
-- For logic changes, explain what you tested and how a reviewer can verify it.
-
-### Keep It Brief
-
-Long, AI-generated PR descriptions and issues may be ignored. Write a short explanation in your own words. If the change cannot be explained briefly, the PR may be too large.
-
-### Use Conventional Titles
-
-Use `type(scope): summary`. Supported types are `feat`, `fix`, `docs`, `chore`, `refactor`, and `test`. The scope is optional.
-
-Examples:
-
-- `docs: update contributing guide`
-- `fix(tui): restore scroll position`
-- `feat(app): add workspace search`
-
-## Issues
-
-Bug reports and feature requests must use their issue templates. Blank issues are not allowed; ask support and how-to questions in the [Discord community](https://discord.gg/opencode).
-
-Automated checks flag missing templates, placeholder text, AI-generated walls of text, and missing meaningful content. You have two hours to correct a flagged issue before it closes automatically. Ask a maintainer if an issue was flagged incorrectly.
+By contributing, you agree that your contribution is licensed under the MIT
+License in [LICENSE](LICENSE).

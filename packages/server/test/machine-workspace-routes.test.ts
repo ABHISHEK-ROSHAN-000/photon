@@ -8,7 +8,7 @@ import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { serveRoutes } from "./fixture/routes"
 
-const authorization = `Basic ${btoa("opencode:secret")}`
+const authorization = `Basic ${btoa("photon:secret")}`
 
 // A workspace provider over an in-memory POSIX sandbox, as on every host: its home is `home`, and `broken` fails to
 // connect.

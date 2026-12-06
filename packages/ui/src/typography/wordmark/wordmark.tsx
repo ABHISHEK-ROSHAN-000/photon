@@ -19,43 +19,48 @@ export function Wordmark(
       <g opacity={props.muted === false ? 1 : 0.6} class="[[data-color-scheme=dark]_&]:opacity-100">
         <g mask={props.fade === false ? undefined : `url(#${mask})`}>
           <g
+            transform="translate(144 1.5) scale(3)"
             opacity={props.muted === false ? 1 : 0.16 * 0.7}
             fill={props.outline ? "none" : "currentColor"}
             stroke={props.outline ? "currentColor" : undefined}
             stroke-width={props.outline ? 1 : undefined}
           >
-            <path
-              pathLength={props.outline ? 1 : undefined}
-              d="M55.3846 36.4286H18.4615V91.7143H55.3846V36.4286ZM73.8462 110.143H0V18H73.8462V110.143Z"
-            />
-            <path
-              pathLength={props.outline ? 1 : undefined}
-              d="M110.462 91.7143H147.385V36.4286H110.462V91.7143ZM165.846 110.143H110.462V128.571H92V18H165.846V110.143Z"
-            />
-            <path
-              pathLength={props.outline ? 1 : undefined}
-              d="M258.846 73.2857H203.462V91.7143H258.846V110.143H185V18H258.846V73.2857ZM203.462 54.8571H240.385V36.4286H203.462V54.8571Z"
-            />
-            <path
-              pathLength={props.outline ? 1 : undefined}
-              d="M332.385 36.4286H295.462V110.143H277V18H332.385V36.4286ZM350.846 110.143H332.385V36.4286H350.846V110.143Z"
-            />
-            <path
-              pathLength={props.outline ? 1 : undefined}
-              d="M442.846 36.4286H387.462V91.7143H442.846V110.143H369V18H442.846V36.4286Z"
-            />
-            <path
-              pathLength={props.outline ? 1 : undefined}
-              d="M517.385 36.4286H480.462V91.7143H517.385V36.4286ZM535.846 110.143H462V18H535.846V110.143Z"
-            />
-            <path
-              pathLength={props.outline ? 1 : undefined}
-              d="M609.385 36.8571H572.462V92.1429H609.385V36.8571ZM627.846 110.571H554V18.4286H609.385V0H627.846V110.571Z"
-            />
-            <path
-              pathLength={props.outline ? 1 : undefined}
-              d="M664.462 36.4286V54.8571H701.385V36.4286H664.462ZM719.846 73.2857H664.462V91.7143H719.846V110.143H646V18H719.846V73.2857Z"
-            />
+            <g transform="translate(0 0)">
+              <path
+                pathLength={props.outline ? 1 : undefined}
+                d="M6 30H18V12H6V30ZM24 36H6V42H0V6H24V36Z"
+              />
+            </g>
+            <g transform="translate(24 0)">
+              <path
+                pathLength={props.outline ? 1 : undefined}
+                d="M6 36H0V6H6V36ZM24 36H18V12H24V36ZM18 18H6V12H18V18Z"
+              />
+            </g>
+            <g transform="translate(48 0)">
+              <path
+                pathLength={props.outline ? 1 : undefined}
+                d="M18 12H6V30H18V12ZM24 36H0V6H24V36Z"
+              />
+            </g>
+            <g transform="translate(72 0)">
+              <path
+                pathLength={props.outline ? 1 : undefined}
+                d="M12 36H6V6H12V36ZM24 12H0V6H24V12Z"
+              />
+            </g>
+            <g transform="translate(96 0)">
+              <path
+                pathLength={props.outline ? 1 : undefined}
+                d="M18 12H6V30H18V12ZM24 36H0V6H24V36Z"
+              />
+            </g>
+            <g transform="translate(120 0)">
+              <path
+                pathLength={props.outline ? 1 : undefined}
+                d="M18 12H6V36H0V6H18V12ZM24 36H18V12H24V36Z"
+              />
+            </g>
           </g>
         </g>
       </g>

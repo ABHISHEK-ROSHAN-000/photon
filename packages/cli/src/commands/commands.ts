@@ -69,13 +69,13 @@ const LoginParams = {
   ),
 }
 
-const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "opencode", {
-  description: "OpenCode command line interface",
+const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "photon", {
+  description: "Photon command line interface",
   params: {
     ...ServerParams,
     ...PermissionParams,
     directory: Argument.String("directory").pipe(
-      Argument.withDescription("Directory to start OpenCode in"),
+      Argument.withDescription("Directory to start Photon in"),
       Argument.optional,
     ),
     continue: Flag.Boolean("continue").pipe(
@@ -92,7 +92,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
   },
   commands: [
     Spec.make("upgrade", {
-      description: "Upgrade OpenCode to the latest or a specific version",
+      description: "Upgrade Photon to the latest or a specific version",
       aliases: ["update"],
       params: {
         target: Argument.String("target").pipe(
@@ -107,7 +107,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("uninstall", {
-      description: "Uninstall OpenCode, keeping session data, configuration, and state",
+      description: "Uninstall Photon, keeping session data, configuration, and state",
       params: {
         dryRun: Flag.Boolean("dry-run").pipe(
           Flag.withDescription("Show what would be removed without removing"),
@@ -417,7 +417,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("run", {
-      description: "Run OpenCode with a message",
+      description: "Run Photon with a message",
       globalFlags: ServerFlags,
       params: {
         message: Argument.String("message").pipe(
@@ -560,6 +560,42 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         }),
       ],
     }),
+    Spec.make("config", {
+      description: "Get and set Photon configuration",
+      commands: [
+        Spec.make("get", {
+          description: "Get Photon configuration",
+          params: {
+            key: Argument.String("key").pipe(Argument.withDescription("Configuration key"), Argument.optional),
+            name: Argument.String("name").pipe(
+              Argument.withDescription("Nested name for environment variables"),
+              Argument.optional,
+            ),
+          },
+        }),
+        Spec.make("set", {
+          description: "Set Photon configuration",
+          params: {
+            key: Argument.String("key").pipe(Argument.withDescription("Configuration key")),
+            value: Argument.String("value").pipe(Argument.withDescription("Configuration value")),
+            nestedValue: Argument.String("nested-value").pipe(
+              Argument.withDescription("Nested value for environment variables"),
+              Argument.optional,
+            ),
+          },
+        }),
+        Spec.make("unset", {
+          description: "Unset Photon configuration",
+          params: {
+            key: Argument.String("key").pipe(Argument.withDescription("Configuration key")),
+            name: Argument.String("name").pipe(
+              Argument.withDescription("Nested name for environment variables"),
+              Argument.optional,
+            ),
+          },
+        }),
+      ],
+    }),
     Spec.make("reload", {
       description: "Reload configuration",
       globalFlags: ServerFlags,
@@ -647,6 +683,18 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         stdio: Flag.Boolean("stdio").pipe(Flag.withDefault(false)),
       },
     }),
+    Spec.make("bots", { description: "List and manage bots" }),
+    Spec.make("connect", { description: "Connect Photon to Google and other services" }),
+    Spec.make("vault", { description: "Inspect the Photon vault" }),
+    Spec.make("audit", { description: "Read the Photon audit log" }),
+    Spec.make("pause", {
+      description: "Pause all Photon work",
+      params: {
+        all: Flag.Boolean("all").pipe(Flag.withDescription("Pause every bot"), Flag.withDefault(false)),
+        reason: Flag.String("reason").pipe(Flag.withDescription("Why work is paused"), Flag.optional),
+      },
+    }),
+    Spec.make("backup", { description: "Back up or restore Photon state" }),
   ],
 })
 

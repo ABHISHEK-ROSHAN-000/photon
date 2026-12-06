@@ -297,7 +297,7 @@ it.live("starts one child for a due automation when two servers share a database
     const base = `http://127.0.0.1:${"port" in first.address ? first.address.port : 0}`
     const api = OpenCode.make({
       baseUrl: base,
-      headers: { authorization: `Basic ${btoa("opencode:secret")}` },
+      headers: { authorization: `Basic ${btoa("photon:secret")}` },
     })
 
     yield* Effect.promise(async () => {

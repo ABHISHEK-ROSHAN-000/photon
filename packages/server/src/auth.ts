@@ -18,7 +18,7 @@ export const FILE_TICKET_TTL_SECONDS = 60 * 60
 
 export class Config extends Context.Service<Config, Info>()("@opencode/ServerAuthConfig") {
   static configLayer(input: Pick<Info, "password">) {
-    return Layer.succeed(this, this.of({ ...input, username: "opencode" }))
+    return Layer.succeed(this, this.of({ ...input, username: "photon" }))
   }
 
   static get layer() {
@@ -93,11 +93,11 @@ function verify(token: string, now: number, mac: (expires: string) => string) {
 // Browsers share cookies across ports on the same host, so the name carries the port to keep local servers apart.
 export function sessionCookieName(host: string | undefined) {
   const port = URL.parse(`http://${host ?? ""}`)?.port
-  return port ? `opencode_session_${port}` : "opencode_session"
+  return port ? `photon_session_${port}` : "photon_session"
 }
 
-const SESSION_KEY = "opencode-session-v1"
-const FILE_TICKET_KEY = "opencode-machine-file-v1"
+const SESSION_KEY = "photon-session-v1"
+const FILE_TICKET_KEY = "photon-machine-file-v1"
 
 function sign(password: string, payload: string, label = SESSION_KEY) {
   const key = createHmac("sha256", password).update(label).digest()

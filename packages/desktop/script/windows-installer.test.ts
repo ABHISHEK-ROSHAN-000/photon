@@ -9,7 +9,7 @@ const windows = test.skipIf(process.platform !== "win32")
 const payloadHash = "0123456789ABCDEF0123456789ABCDEF"
 
 // The installer clears the uninstall entry of an install it moves; the tests point it at their own key.
-const uninstallKey = "Software\\OpenCodeInstallerTest"
+const uninstallKey = "Software\\PhotonInstallerTest"
 
 async function harness() {
   const { getMakeNsisPath, getNsisPluginsPath } = await import("app-builder-lib/out/toolsets/windows")
@@ -18,7 +18,7 @@ async function harness() {
   const config = (await import("../electron-builder.config")).default
   const compiler = await getMakeNsisPath(config.toolsets?.nsis, config.nsis?.customNsisBinary)
   const plugins = await getNsisPluginsPath(config.toolsets?.nsis, config.nsis?.customNsisResources)
-  const dir = await mkdtemp(path.join(os.tmpdir(), "opencode-installer-"))
+  const dir = await mkdtemp(path.join(os.tmpdir(), "photon-installer-"))
   // electron-builder generates the command-line flags such as ${isUpdated}.
   const flags = new NsisScriptGenerator()
   flags.flags(["updated"])
@@ -55,12 +55,12 @@ LoadLanguageFile "\${NSISDIR}\\Contrib\\Language files\\English.nlf"
 LangString appRunning \${LANG_ENGLISH} "running"
 LangString appClosing \${LANG_ENGLISH} "closing"
 LangString appCannotBeClosed \${LANG_ENGLISH} "cannot close"
-!define APP_EXECUTABLE_FILENAME "OpenCode.exe"
-!define APP_ID "ai.opencode.desktop"
-!define APP_FILENAME "@opencodedesktop"
-!define UNINSTALL_FILENAME "Uninstall OpenCode.exe"
+!define APP_EXECUTABLE_FILENAME "Photon.exe"
+!define APP_ID "ai.photon.desktop"
+!define APP_FILENAME "@photondesktop"
+!define UNINSTALL_FILENAME "Uninstall Photon.exe"
 !define UNINSTALL_REGISTRY_KEY "${uninstallKey}"
-!define SHORTCUT_NAME "OpenCode Installer Test"
+!define SHORTCUT_NAME "Photon Installer Test"
 !define APP_64 "${path.join(dir, "app.7z")}"
 !define APP_64_HASH "${payloadHash}"
 !define APP_64_UNPACKED_SIZE ${unpackedSize}
@@ -134,28 +134,28 @@ const stagedCases = [
   {
     name: "moves the staged app into the emptied install directory",
     installed: [],
-    staged: { [`update-${payloadHash.slice(0, 16)}`]: ["OpenCode.exe", "resources/app.asar"] },
+    staged: { [`update-${payloadHash.slice(0, 16)}`]: ["Photon.exe", "resources/app.asar"] },
     moved: true,
-    expected: ["OpenCode.exe", "resources/app.asar"],
+    expected: ["Photon.exe", "resources/app.asar"],
   },
   {
     name: "keeps an install directory that still holds files",
     installed: ["locked.dll"],
-    staged: { [`update-${payloadHash.slice(0, 16)}`]: ["OpenCode.exe"] },
+    staged: { [`update-${payloadHash.slice(0, 16)}`]: ["Photon.exe"] },
     moved: false,
     expected: ["locked.dll"],
   },
   {
     name: "discards an update staged from another payload",
     installed: [],
-    staged: { "update-FEDCBA9876543210": ["OpenCode.exe"] },
+    staged: { "update-FEDCBA9876543210": ["Photon.exe"] },
     moved: false,
     expected: [],
   },
   {
     name: "discards staging that never finished",
     installed: [],
-    staged: { staging: ["OpenCode.exe"] },
+    staged: { staging: ["Photon.exe"] },
     moved: false,
     expected: [],
   },
@@ -250,11 +250,11 @@ const stageCases = [
   },
   {
     name: "keeps the payload staged beside the directory a shared install moves to",
-    install: "@opencodedesktop",
+    install: "@photondesktop",
     full: false,
-    staged: { [`@opencodedesktop.${staged}`]: "old", [`ai.opencode.desktop.${staged}`]: "kept" },
+    staged: { [`@photondesktop.${staged}`]: "old", [`ai.photon.desktop.${staged}`]: "kept" },
     code: 0,
-    expected: { [`ai.opencode.desktop.${staged}`]: "kept" },
+    expected: { [`ai.photon.desktop.${staged}`]: "kept" },
   },
   {
     name: "keeps the payload staged when the disk is too full to unpack it",
@@ -282,7 +282,7 @@ windows(
     const payload = path.join(installer.dir, "payload")
 
     try {
-      await Bun.write(path.join(payload, "OpenCode.exe"), "new")
+      await Bun.write(path.join(payload, "Photon.exe"), "new")
       await Bun.write(path.join(payload, "resources/app.asar"), "new")
 
       // Git Bash puts GNU tar first on PATH in CI, and only Windows' bsdtar writes 7z.
@@ -297,7 +297,7 @@ windows(
         "7zip:compression=store",
         "-C",
         payload,
-        "OpenCode.exe",
+        "Photon.exe",
         "resources",
       ])
 
@@ -314,10 +314,10 @@ windows(
       for (const item of stageCases) {
         const root = path.join(installer.dir, item.name.replaceAll(" ", "-"))
         const install = path.join(root, item.install)
-        await Bun.write(path.join(install, "OpenCode.exe"), "old")
+        await Bun.write(path.join(install, "Photon.exe"), "old")
         await Promise.all(
           Object.entries(item.staged).map(([name, content]) =>
-            Bun.write(path.join(root, name, "OpenCode.exe"), content),
+            Bun.write(path.join(root, name, "Photon.exe"), content),
           ),
         )
 
@@ -329,7 +329,7 @@ windows(
         )
 
         for (const [name, content] of Object.entries(item.expected))
-          expect(await Bun.file(path.join(root, name, "OpenCode.exe")).text(), item.name).toBe(content)
+          expect(await Bun.file(path.join(root, name, "Photon.exe")).text(), item.name).toBe(content)
       }
     } finally {
       await installer.run(["reg.exe", "delete", `HKCU\\${uninstallKey}`, "/f"])
@@ -344,40 +344,40 @@ windows(
 const directoryCases = [
   {
     name: "a first install uses the app ID",
-    from: "@opencodedesktop",
+    from: "@photondesktop",
     shared: [],
-    expected: "ai.opencode.desktop",
+    expected: "ai.photon.desktop",
     left: undefined,
     uninstallKept: true,
   },
   {
     name: "leaving the shared directory keeps the other channels",
-    from: "@opencodedesktop",
+    from: "@photondesktop",
     shared: [
-      "OpenCode.exe",
-      "Uninstall OpenCode.exe",
-      "OpenCode Beta.exe",
-      "Uninstall OpenCode Beta.exe",
+      "Photon.exe",
+      "Uninstall Photon.exe",
+      "Photon Beta.exe",
+      "Uninstall Photon Beta.exe",
       "resources/app.asar",
     ],
-    expected: "ai.opencode.desktop",
-    left: ["OpenCode Beta.exe", "Uninstall OpenCode Beta.exe", "resources/app.asar"],
+    expected: "ai.photon.desktop",
+    left: ["Photon Beta.exe", "Uninstall Photon Beta.exe", "resources/app.asar"],
     uninstallKept: false,
   },
   {
     name: "the last channel removes the shared directory",
-    from: "@opencodedesktop",
-    shared: ["OpenCode.exe", "Uninstall OpenCode.exe", "resources/app.asar"],
-    expected: "ai.opencode.desktop",
+    from: "@photondesktop",
+    shared: ["Photon.exe", "Uninstall Photon.exe", "resources/app.asar"],
+    expected: "ai.photon.desktop",
     left: undefined,
     uninstallKept: false,
   },
   {
     name: "an install elsewhere stays where it is",
     from: "custom",
-    shared: ["OpenCode.exe", "Uninstall OpenCode.exe"],
+    shared: ["Photon.exe", "Uninstall Photon.exe"],
     expected: "custom",
-    left: ["OpenCode.exe", "Uninstall OpenCode.exe"],
+    left: ["Photon.exe", "Uninstall Photon.exe"],
     uninstallKept: true,
   },
 ]
@@ -541,23 +541,23 @@ windows(
           `OutFile "${instExe}"`,
           `InstallDir "${path.join(installer.dir, "app")}"`,
           "!define ONE_CLICK",
-          '!define PRODUCT_NAME "OpenCode"',
-          '!define PRODUCT_FILENAME "OpenCode"',
+          '!define PRODUCT_NAME "Photon"',
+          '!define PRODUCT_FILENAME "Photon"',
           '!define VERSION "2.0.0"',
-          '!define APP_ID "ai.opencode.desktop.progress-test"',
-          '!define APP_FILENAME "opencode-progress-test"',
-          '!define SHORTCUT_NAME "OpenCode Progress Test"',
+          '!define APP_ID "ai.photon.desktop.progress-test"',
+          '!define APP_FILENAME "photon-progress-test"',
+          '!define SHORTCUT_NAME "Photon Progress Test"',
           `!define INSTALL_REGISTRY_KEY "${uninstallKey}"`,
           `!define UNINSTALL_REGISTRY_KEY "${uninstallKey}"`,
-          '!define UNINSTALL_APP_KEY "opencode-progress-test"',
-          '!define UNINSTALL_DISPLAY_NAME "OpenCode Progress Test"',
+          '!define UNINSTALL_APP_KEY "photon-progress-test"',
+          '!define UNINSTALL_DISPLAY_NAME "Photon Progress Test"',
           `!define UNINSTALLER_OUT_FILE "${uninstExe}"`,
-          '!define APP_GUID "opencode-progress-test"',
+          '!define APP_GUID "photon-progress-test"',
           `!define APP_64 "${dummyPayload}"`,
           `!define APP_64_HASH "${payloadHash}"`,
           "!define APP_64_UNPACKED_SIZE 3000",
           "!define ESTIMATED_SIZE 3000",
-          '!define APP_INSTALLER_STORE_FILE "opencode-progress-test.exe"',
+          '!define APP_INSTALLER_STORE_FILE "photon-progress-test.exe"',
           '!define COMPRESSION_METHOD "7z"',
           "!define DO_NOT_CREATE_START_MENU_SHORTCUT",
           "!define DO_NOT_CREATE_DESKTOP_SHORTCUT",

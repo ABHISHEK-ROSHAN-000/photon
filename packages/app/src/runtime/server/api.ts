@@ -4,7 +4,7 @@ import { decode64 } from "@/runtime/persistence/base64"
 import { machineFileURL } from "@opencode/util/path"
 
 export function authTokenFromCredentials(input: { password: string }) {
-  return btoa(`opencode:${input.password}`)
+  return btoa(`photon:${input.password}`)
 }
 
 export function authFromToken(token: string | null) {

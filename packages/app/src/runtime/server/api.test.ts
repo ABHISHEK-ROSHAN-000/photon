@@ -9,7 +9,7 @@ import {
 } from "./api"
 
 test.each([
-  [btoa("opencode:secret"), { password: "secret" }],
+  [btoa("photon:secret"), { password: "secret" }],
   [btoa("legacy:secret:with:colons"), { password: "secret:with:colons" }],
   [btoa(":secret"), { password: "secret" }],
   ["not base64", undefined],
@@ -20,7 +20,7 @@ test.each([
 
 test("authTokenFromCredentials ignores usernames in legacy saved credentials", () => {
   const credentials = { username: "legacy", password: "secret" }
-  expect(authTokenFromCredentials(credentials)).toBe(btoa("opencode:secret"))
+  expect(authTokenFromCredentials(credentials)).toBe(btoa("photon:secret"))
 })
 
 test("fileStreamUrl never puts a credential in a media URL", () => {
@@ -76,11 +76,11 @@ test("only message and inbox reads ask for media refs, so other cross-origin req
       request.headers.get("authorization"),
     ]),
   ).toEqual([
-    ["/api/session/ses_1/message", "experimental-media-uri", `Basic ${btoa("opencode:secret")}`],
-    ["/api/session/ses_1/message", null, `Basic ${btoa("opencode:secret")}`],
-    ["/api/session/ses_1/message/msg_1", "experimental-media-uri", `Basic ${btoa("opencode:secret")}`],
-    ["/api/session/ses_1/inbox", "experimental-media-uri", `Basic ${btoa("opencode:secret")}`],
-    ["/api/session", null, `Basic ${btoa("opencode:secret")}`],
+    ["/api/session/ses_1/message", "experimental-media-uri", `Basic ${btoa("photon:secret")}`],
+    ["/api/session/ses_1/message", null, `Basic ${btoa("photon:secret")}`],
+    ["/api/session/ses_1/message/msg_1", "experimental-media-uri", `Basic ${btoa("photon:secret")}`],
+    ["/api/session/ses_1/inbox", "experimental-media-uri", `Basic ${btoa("photon:secret")}`],
+    ["/api/session", null, `Basic ${btoa("photon:secret")}`],
   ])
   expect(requests[1].headers.get("x-trace")).toBe("1")
   expect(requests[3].headers.get("x-trace")).toBe("1")

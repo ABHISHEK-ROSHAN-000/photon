@@ -28,7 +28,7 @@ import { makeWorker } from "../../core/test/fixture/machine-worker"
 const WRANGLER = "4.110.0"
 const LINK = "/api/experimental/machine/link"
 const upgrade = { headers: { upgrade: "websocket" } }
-const authorization = `Basic ${btoa("opencode:secret")}`
+const authorization = `Basic ${btoa("photon:secret")}`
 /** Noise XX's second message as link.ts lays it out: e, s and its tag, the home's key and signature and their tag. */
 const SECOND = 32 + (32 + 16) + (32 + 64 + 16)
 const decodeInvite = Schema.decodeUnknownSync(Schema.Struct({ data: Invite }))

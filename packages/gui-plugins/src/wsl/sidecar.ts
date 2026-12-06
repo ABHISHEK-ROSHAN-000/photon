@@ -128,7 +128,7 @@ function stop(child: ChildProcess) {
 }
 
 async function checkHealth(url: string, password: string) {
-  const auth = Buffer.from(`opencode:${password}`).toString("base64")
+  const auth = Buffer.from(`photon:${password}`).toString("base64")
 
   return fetch(new URL("/api/info", url), {
     method: "GET",

@@ -53,7 +53,7 @@ export function createHomeProjectsController(home: HomeController, options?: { a
 
   const utility: HomeProjectsUtility = {
     settings: openSettings,
-    help: () => platform.openExternal("https://opencode.ai/desktop-feedback"),
+    help: () => platform.openExternal("https://github.com/ABHISHEK-ROSHAN-000/photon/issues/new"),
   }
 
   if (options?.automations) utility.automations = options.automations
