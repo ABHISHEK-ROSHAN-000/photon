@@ -79,6 +79,7 @@ export type LayoutRoute =
   | { type: "connect" }
   | { type: "components" }
   | { type: "draft"; draftID: string }
+  | { type: "bot"; botId: string; server: ServerConnection.Key }
   | { type: "session"; sessionId: string; server: ServerConnection.Key }
 
 export const currentRoute = (pathname: string, search: string): LayoutRoute => {
@@ -100,6 +101,14 @@ export const currentRoute = (pathname: string, search: string): LayoutRoute => {
     if (!draftID) return { type: "home" }
 
     return { type: "draft", draftID }
+  }
+
+  if (parts[0] === "server" && parts[2] === "bot" && parts[3]) {
+    return {
+      type: "bot",
+      botId: parts[3],
+      server: requireServerKey(parts[1]),
+    }
   }
 
   if (parts[0] === "server" && parts[2] === "session" && parts[3]) {

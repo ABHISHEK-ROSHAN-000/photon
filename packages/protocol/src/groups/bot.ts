@@ -1,4 +1,5 @@
 import { Bot } from "@opencode/schema/bot"
+import { Session } from "@opencode/schema/session"
 import { SessionInbox } from "@opencode/schema/session-inbox"
 import { SessionMessage } from "@opencode/schema/session-message"
 import { Schema } from "effect"
@@ -26,8 +27,10 @@ export type RemovePayload = typeof RemovePayload.Type
 /** Lives in the `server.experimental` group (see `groups/experimental.ts`). */
 export const BotEndpoints = [
   HttpApiEndpoint.get("bot.list", "/api/experimental/bot", {
-    success: Schema.Struct({ data: Schema.Array(Bot.Info) }),
-  }).annotateMerge(annotations("list", "List bots", "List every bot, oldest first.")),
+    success: Schema.Struct({ data: Schema.Array(Bot.RosterEntry) }),
+  }).annotateMerge(
+    annotations("list", "List bots", "List every bot with roster activity data, oldest first."),
+  ),
   HttpApiEndpoint.post("bot.create", "/api/experimental/bot", {
     payload: Bot.CreateInput,
     success: Schema.Struct({ data: Bot.Info }),
@@ -83,4 +86,11 @@ export const BotEndpoints = [
     success: Schema.Struct({ data: Schema.Array(SessionMessage.Info) }),
     error: [...errors, InvalidRequestError],
   }).annotateMerge(annotations("log", "Read bot transcript", "Read the bot's pinned conversation transcript.")),
+  HttpApiEndpoint.get("bot.history", "/api/experimental/bot/:botID/history", {
+    params,
+    success: Schema.Struct({ data: Schema.Array(Session.Info) }),
+    error: errors,
+  }).annotateMerge(
+    annotations("history", "List archived bot conversations", "List archived conversations retained after reset, newest first."),
+  ),
 ] as const

@@ -295,6 +295,8 @@ import type {
   ExperimentalBotPendingOutput,
   ExperimentalBotLogInput,
   ExperimentalBotLogOutput,
+  ExperimentalBotHistoryInput,
+  ExperimentalBotHistoryOutput,
   ExperimentalArtifactsProvidersInput,
   ExperimentalArtifactsProvidersOutput,
   ExperimentalArtifactsListInput,
@@ -1947,6 +1949,15 @@ const EndpointExperimentalBotLog = (raw: RawClient["server.experimental"]) => (i
     ),
   )
 
+const EndpointExperimentalBotHistory =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalBotHistoryInput) =>
+    preserveEffect<ExperimentalBotHistoryOutput>()(
+      raw["bot.history"]({ params: { botID: input["botID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
 const EndpointExperimentalArtifactsProviders =
   (raw: RawClient["server.experimental"]) => (input?: ExperimentalArtifactsProvidersInput) =>
     preserveEffect<ExperimentalArtifactsProvidersOutput>()(
@@ -2250,6 +2261,7 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     setPrimary: EndpointExperimentalBotSetPrimary(raw),
     pending: EndpointExperimentalBotPending(raw),
     log: EndpointExperimentalBotLog(raw),
+    history: EndpointExperimentalBotHistory(raw),
   },
   artifacts: {
     providers: EndpointExperimentalArtifactsProviders(raw),

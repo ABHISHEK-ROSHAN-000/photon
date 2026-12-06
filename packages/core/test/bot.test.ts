@@ -246,6 +246,27 @@ describe("Bot service", () => {
     }),
   )
 
+  it.effect("roster carries activity and preview; history lists archived conversations", () =>
+    Effect.gen(function* () {
+      const bots = yield* setup()
+      const bot = yield* bots.create({ name: "Rostered" })
+      yield* bots.prompt(bot.id, { text: "Roster preview text" })
+      const roster = yield* bots.roster()
+      const entry = roster.find((item) => item.id === bot.id)
+      expect(entry?.lastPreview).toBe("Roster preview text")
+      expect(entry?.lastActivityAt).toBeDefined()
+      expect(entry?.running).toBe(false)
+
+      yield* bots.reset(bot.id)
+      const history = yield* bots.history(bot.id)
+      expect(history.map((session) => session.id)).toEqual([bot.sessionID])
+      expect(history[0]?.time.archived).toBeDefined()
+
+      const fresh = (yield* bots.roster()).find((item) => item.id === bot.id)
+      expect(fresh?.lastPreview).toBeUndefined()
+    }),
+  )
+
   it.live("purge removes archived sessions past the retention window and keeps recent ones", () =>
     Effect.gen(function* () {
       const bots = yield* setup()

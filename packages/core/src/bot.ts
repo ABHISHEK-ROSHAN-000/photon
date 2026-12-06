@@ -9,6 +9,7 @@ import { Database } from "./database/database.js"
 import { Location } from "./location.js"
 import { AbsolutePath } from "@opencode/schema/schema"
 import { Session } from "./session.js"
+import { SessionMessage } from "./session/message.js"
 import { BotTable } from "./bot/sql.js"
 import { makeGlobalNode, Node } from "@opencode/util/effect/app-node"
 import { LayerNode } from "@opencode/util/effect/layer-node"
@@ -38,6 +39,9 @@ export type UpdateInput = Bot.UpdateInput
 
 export const PromptInput = Bot.PromptInput
 export type PromptInput = Bot.PromptInput
+
+export const RosterEntry = Bot.RosterEntry
+export type RosterEntry = Bot.RosterEntry
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Bot.NotFoundError", {
   botID: ID,
@@ -92,6 +96,12 @@ export interface Interface {
   readonly log: (id: ID) => Effect.Effect<ReadonlyArray<import("@opencode/schema/session-message").SessionMessage.Info>, NotFoundError | InvalidError>
   /** Purges archived bot sessions older than the 30-day retention window. */
   readonly purgeArchived: () => Effect.Effect<void>
+  /** Bots enriched with last conversation activity, a preview snippet, and running state for roster display. */
+  readonly roster: () => Effect.Effect<RosterEntry[]>
+  /** Archived conversations retained by reset, newest first. Sessions already purged are skipped. */
+  readonly history: (
+    id: ID,
+  ) => Effect.Effect<ReadonlyArray<import("@opencode/schema/session").Session.Info>, NotFoundError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Bot") {}
@@ -479,6 +489,77 @@ const layer = Layer.effect(
       }
     })
 
+    const previewOf = (messages: ReadonlyArray<SessionMessage.Info>): string | undefined => {
+      for (let index = messages.length - 1; index >= 0; index--) {
+        const message = messages[index]
+        if (!message) continue
+        if (message.type === "user" && message.text.trim())
+          return message.text.replace(/\s+/g, " ").trim().slice(0, 80)
+        if (message.type === "assistant") {
+          const text = message.content
+            .flatMap((part) => (part.type === "text" ? [part.text] : []))
+            .join(" ")
+            .trim()
+          if (text) return text.replace(/\s+/g, " ").slice(0, 80)
+        }
+      }
+      return undefined
+    }
+
+    const roster = Effect.fn("Bot.roster")(function* () {
+      const rows = yield* db
+        .select()
+        .from(BotTable)
+        .orderBy(asc(BotTable.time_created), asc(BotTable.id))
+        .all()
+        .pipe(Effect.orDie)
+      const active = yield* sessions.active
+      const entries: RosterEntry[] = []
+      for (const row of rows) {
+        const messages: ReadonlyArray<SessionMessage.Info> = yield* sessions
+          .context(row.session_id)
+          .pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<SessionMessage.Info>)))
+        const last = messages[messages.length - 1]
+        let preview = previewOf(messages)
+        let activity = last ? DateTime.toEpochMillis(last.time.created) : row.time_updated
+        // A just-admitted message is still in the inbox, ahead of the transcript: preview it so the
+        // roster reflects what the user last said without waiting for delivery.
+        const inbox = yield* sessions
+          .inbox(row.session_id)
+          .pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<import("@opencode/schema/session-inbox").SessionInbox.Info>)))
+        for (let index = inbox.length - 1; index >= 0; index--) {
+          const item = inbox[index]
+          if (!item || item.type !== "user") continue
+          const at = DateTime.toEpochMillis(item.time.created)
+          const text = item.payload.text.replace(/\s+/g, " ").trim()
+          if (text) preview = text.slice(0, 80)
+          if (at > activity) activity = at
+          break
+        }
+        entries.push({
+          ...stored(row),
+          ...(preview === undefined ? {} : { lastPreview: preview }),
+          lastActivityAt: DateTime.makeUnsafe(activity),
+          running: active.has(row.session_id),
+        })
+      }
+      return entries
+    })
+
+    const history = Effect.fn("Bot.history")(function* (id: ID) {
+      const row = yield* requireBot(id)
+      const archived: Array<import("@opencode/schema/session").Session.Info> = []
+      for (const sessionID of row.archived_sessions) {
+        const session = yield* sessions.get(sessionID).pipe(Effect.option)
+        if (session._tag === "Some") archived.push(session.value)
+      }
+      return archived.sort(
+        (a, b) =>
+          DateTime.toEpochMillis(b.time.archived ?? b.time.updated) -
+          DateTime.toEpochMillis(a.time.archived ?? a.time.updated),
+      )
+    })
+
     return Service.of({
       list,
       get,
@@ -492,6 +573,8 @@ const layer = Layer.effect(
       pending,
       log,
       purgeArchived,
+      roster,
+      history,
     })
   }),
 )

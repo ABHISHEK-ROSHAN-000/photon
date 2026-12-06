@@ -297,6 +297,8 @@ import type {
   ExperimentalBotPendingOutput,
   ExperimentalBotLogInput,
   ExperimentalBotLogOutput,
+  ExperimentalBotHistoryInput,
+  ExperimentalBotHistoryOutput,
   ExperimentalArtifactsProvidersInput,
   ExperimentalArtifactsProvidersOutput,
   ExperimentalArtifactsListInput,
@@ -1963,6 +1965,17 @@ export function make(options: ClientOptions) {
             {
               method: "GET",
               path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/log`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        history: (input: ExperimentalBotHistoryInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotHistoryOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/history`,
               successStatus: 200,
               declaredStatuses: [400, 401, 404],
               empty: false,

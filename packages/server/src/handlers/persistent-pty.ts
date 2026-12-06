@@ -113,6 +113,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("bot.setPrimary", (ctx) => bot.setPrimary(ctx.params.botID))
       .handle("bot.pending", (ctx) => bot.pending(ctx.params.botID))
       .handle("bot.log", (ctx) => bot.log(ctx.params.botID))
+      .handle("bot.history", (ctx) => bot.history(ctx.params.botID))
       .handle(
         "persistentPty.read",
         Effect.fnUntraced(function* (ctx) {

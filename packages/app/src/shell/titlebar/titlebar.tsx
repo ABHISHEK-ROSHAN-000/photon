@@ -33,6 +33,7 @@ import {
   NavigationSessions,
 } from "@/shell/navigation/sidebar"
 import { NavigationTabs } from "@/shell/navigation/tabs"
+import { BotRoster } from "@/bots/roster"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createMediaQuery } from "@solid-primitives/media"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/shell/titlebar/session-events"
@@ -579,6 +580,8 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                 id: "sessions.search",
                 title: language.t("command.session.search"),
                 category: language.t("command.category.session"),
+                // Bot-first navigation: sessions are reached through their bot, not searched directly.
+                hidden: true,
                 keybind: "mod+shift+f",
                 onSelect: async () => {
                   // Without a search dialog, search is on Home, whose search field takes focus when it opens.
@@ -746,6 +749,10 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
 
                     // The Sessions list brings its own New session and Search rows in place of the sidebar actions.
                     const navigationSessions = () => newNavigation() && settings.navigation.get().mode === "sessions"
+
+                    // Photon is bot-first: the sidebar is the bot roster, and the session lists and
+                    // pickers behind the other modes stay out of normal navigation.
+                    const botRoster = () => true
 
                     const pinMenu = (tab: Tab) => {
                       const ref = pins.refOf(tab)
@@ -1078,7 +1085,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                           </div>
                                         </Show>
                                         <Show
-                                          when={actionInSidebarHeader() && !navigationSessions()}
+                                          when={actionInSidebarHeader() && !navigationSessions() && !botRoster()}
                                           fallback={<div class="flex-1" />}
                                         >
                                           <div class="min-w-0 flex-1">{firstSidebarAction()}</div>
@@ -1086,7 +1093,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                         <SidebarToggle handoff="out" />
                                       </div>
                                     </Show>
-                                    <Show when={!navigationSessions()}>
+                                    <Show when={!navigationSessions() && !botRoster()}>
                                       <div class="flex w-full shrink-0 flex-col gap-[3px]">
                                         <Show when={!actionInSidebarHeader()}>{firstSidebarAction()}</Show>
                                         <Show
@@ -1115,6 +1122,9 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                     </Show>
                                     <div class="flex min-h-0 flex-1 flex-col gap-1">
                                       <Switch fallback={defaultVerticalTabStrip()}>
+                                        <Match when={botRoster()}>
+                                          <BotRoster />
+                                        </Match>
                                         <Match when={navigationSessions() && navigationWindow()}>
                                           {(navigation) => (
                                             <NavigationSessions

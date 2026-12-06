@@ -114,7 +114,7 @@ describe("settings schema", () => {
         mono: "",
         sans: "",
         terminal: "",
-        tabLayout: "horizontal",
+        tabLayout: "vertical",
         reduceMotion: "system",
       },
       keybinds: {},

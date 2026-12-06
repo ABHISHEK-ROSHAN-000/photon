@@ -17,7 +17,7 @@ export const makeBot = Effect.gen(function* () {
     )
 
   return {
-    list: () => bots.list().pipe(Effect.map((data) => ({ data }))),
+    list: () => bots.roster().pipe(Effect.map((data) => ({ data }))),
     create: (payload: Bot.CreateInput) =>
       bots.create(payload).pipe(
         Effect.map((data) => ({ data })),
@@ -45,6 +45,7 @@ export const makeBot = Effect.gen(function* () {
     setPrimary: (id: Bot.ID) => managed(bots.setPrimary(id).pipe(Effect.map((data) => ({ data })))),
     pending: (id: Bot.ID) => managed(bots.pending(id).pipe(Effect.map((data) => ({ data })))),
     log: (id: Bot.ID) => managed(bots.log(id).pipe(Effect.map((data) => ({ data })))),
+    history: (id: Bot.ID) => managed(bots.history(id).pipe(Effect.map((data) => ({ data })))),
   }
 })
 

@@ -1,7 +1,10 @@
-import { Route, useParams } from "@solidjs/router"
+import { Loader } from "@opencode/ui/loader"
+import { Navigate, Route, useParams } from "@solidjs/router"
+import { useLanguage } from "@/runtime/i18n/language"
 import { createMemo, lazy, Show, Suspense, type ParentProps } from "solid-js"
 import { AutomationSourceProvider } from "@/automations/source"
-import { Home } from "@/home/route"
+import { BotLanding } from "@/bots/landing"
+import { BotSourceProvider, useBotSource } from "@/bots/source"
 import { ServerProvider } from "@/runtime/server/current"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -13,7 +16,7 @@ import { LayoutProvider } from "@/shell/state/layout"
 import { SettingsSurfaceProvider } from "@/settings/surface"
 import Shell from "@/shell/shell"
 import { useTabs } from "@/shell/tabs/tabs"
-import { requireServerKey } from "./session"
+import { requireServerKey, sessionHref } from "./session"
 import { PluginAttachment } from "@/runtime/plugin/root"
 
 export const File = lazy(() => import("@opencode/session-ui/file").then((module) => ({ default: module.File })))
@@ -61,7 +64,15 @@ export function preloadRoute(url: string) {
 export function AppRoutes() {
   return (
     <Route component={AppLayout}>
-      <Route path="/" component={Home} />
+      <Route path="/" component={BotLanding} />
+      <Route
+        path="/server/:serverKey/bot/:botID"
+        component={() => (
+          <TargetServerRoute>
+            <BotRedirect />
+          </TargetServerRoute>
+        )}
+      />
       <Route path="/automations" component={AutomationsScreen} />
       <Route path="/settings" component={SettingsScreen} />
       <Route
@@ -85,6 +96,37 @@ export function AppRoutes() {
       <Route path="/new-session" component={DraftRoute} />
       {Lab && <Route path="/components" component={Lab} />}
     </Route>
+  )
+}
+
+// A bot's conversation is its pinned session's screen; the bot route resolves to it and redirects,
+// so the session screen (transcript, composer, approvals, interrupt) is reused unchanged.
+function BotRedirect() {
+  const language = useLanguage()
+  const params = useParams<{ serverKey: string; botID: string }>()
+  const source = useBotSource()
+
+  const entry = createMemo(() =>
+    source.entries().find((item) => item.server === requireServerKey(params.serverKey) && item.bot.id === params.botID),
+  )
+
+  return (
+    <Show
+      when={entry()}
+      fallback={
+        <div class="flex min-h-0 flex-1 items-center justify-center px-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
+          <SessionPanelFrame raised>
+            <div class="flex flex-1 items-center justify-center">
+              <Show when={source.loading()} fallback={<span class="text-[13px] text-v2-text-text-muted">{language.t("bot.notFound")}</span>}>
+                <Loader />
+              </Show>
+            </div>
+          </SessionPanelFrame>
+        </div>
+      }
+    >
+      {(value) => <Navigate href={sessionHref(value().server, value().bot.sessionID)} />}
+    </Show>
   )
 }
 
@@ -140,7 +182,9 @@ function AppLayout(props: ParentProps) {
         <SettingsSurfaceProvider>
           <PluginAttachment>
             <AutomationSourceProvider>
-              <Shell>{props.children}</Shell>
+              <BotSourceProvider>
+                <Shell>{props.children}</Shell>
+              </BotSourceProvider>
             </AutomationSourceProvider>
           </PluginAttachment>
         </SettingsSurfaceProvider>

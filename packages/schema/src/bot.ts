@@ -52,6 +52,15 @@ export const Info = Schema.Struct({
 }).annotate({ identifier: "Bot.Info" })
 export interface Info extends Schema.Schema.Type<typeof Info> {}
 
+/** A bot plus derived roster display data: last conversation activity, running state, and a preview snippet. */
+export const RosterEntry = Schema.Struct({
+  ...Info.fields,
+  lastActivityAt: DateTimeUtcFromMillis.pipe(optional),
+  lastPreview: Schema.String.pipe(optional),
+  running: Schema.Boolean,
+}).annotate({ identifier: "Bot.RosterEntry" })
+export interface RosterEntry extends Schema.Schema.Type<typeof RosterEntry> {}
+
 export const CreateInput = Schema.Struct({
   id: ID.pipe(optional),
   name: Schema.String.check(Schema.isMinLength(1)).annotate({ description: "Display name for the new bot." }),

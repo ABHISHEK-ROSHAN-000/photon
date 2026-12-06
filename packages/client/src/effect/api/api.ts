@@ -2123,6 +2123,10 @@ export type EventSubscribeInput = {
         | "provider.updated"
         | "model.updated"
         | "agent.updated"
+        | "bot.created"
+        | "bot.updated"
+        | "bot.removed"
+        | "bot.primary.changed"
         | "session.created"
         | "session.agent.selected"
         | "session.model.selected"
@@ -2563,7 +2567,7 @@ export type ExperimentalAutomationDeleteOperation<E = never> = (
   input: ExperimentalAutomationDeleteInput,
 ) => Effect.Effect<ExperimentalAutomationDeleteOutput, E>
 
-export type ExperimentalBotListOutput = ReadonlyArray<Bot.Info>
+export type ExperimentalBotListOutput = ReadonlyArray<Bot.RosterEntry>
 export type ExperimentalBotListOperation<E = never> = () => Effect.Effect<ExperimentalBotListOutput, E>
 
 export type ExperimentalBotCreateInput = {
@@ -2653,6 +2657,12 @@ export type ExperimentalBotLogOutput = ReadonlyArray<SessionMessage.Info>
 export type ExperimentalBotLogOperation<E = never> = (
   input: ExperimentalBotLogInput,
 ) => Effect.Effect<ExperimentalBotLogOutput, E>
+
+export type ExperimentalBotHistoryInput = { readonly botID: Bot.ID }
+export type ExperimentalBotHistoryOutput = ReadonlyArray<Session.Info>
+export type ExperimentalBotHistoryOperation<E = never> = (
+  input: ExperimentalBotHistoryInput,
+) => Effect.Effect<ExperimentalBotHistoryOutput, E>
 
 export type ExperimentalArtifactsProvidersInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
@@ -2996,6 +3006,7 @@ export interface ExperimentalApi<E = never> {
     readonly setPrimary: ExperimentalBotSetPrimaryOperation<E>
     readonly pending: ExperimentalBotPendingOperation<E>
     readonly log: ExperimentalBotLogOperation<E>
+    readonly history: ExperimentalBotHistoryOperation<E>
   }
   readonly artifacts: {
     readonly providers: ExperimentalArtifactsProvidersOperation<E>

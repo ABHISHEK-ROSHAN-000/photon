@@ -320,6 +320,8 @@ export type CommandInfo = { name: string; description?: string }
 
 export type RpcOutput = { output?: any }
 
+export type BotID = string
+
 export type PermissionReply = "once" | "always" | "reject"
 
 export type PtyID = string
@@ -374,8 +376,6 @@ export type AutomationActionShell = { type: "shell"; command: string }
 export type AutomationStatus = "active" | "paused" | "done"
 
 export type AutomationOutcome = "fired" | "late" | "skipped" | "disabled" | "failed" | "expired"
-
-export type BotID = string
 
 export type BotToolPreset = "reader" | "standard" | "custom"
 
@@ -1940,6 +1940,42 @@ export type AgentUpdated = {
   data: {}
 }
 
+export type BotCreated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "bot.created"
+  location?: LocationRef
+  data: { botID: BotID }
+}
+
+export type BotUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "bot.updated"
+  location?: LocationRef
+  data: { botID: BotID }
+}
+
+export type BotRemoved = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "bot.removed"
+  location?: LocationRef
+  data: { botID: BotID }
+}
+
+export type BotPrimaryChanged = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "bot.primary.changed"
+  location?: LocationRef
+  data: { botID: BotID }
+}
+
 export type SessionUsageUpdated = {
   id: EventID
   created: number
@@ -2686,6 +2722,25 @@ export type SessionPermissions = {
   data: { sessionID: SessionID; permissions: PermissionRuleset }
 }
 
+export type SessionInfo1 = {
+  id: SessionID
+  parentID?: SessionID
+  fork?: { sessionID: SessionID; boundary: SessionForkBoundary }
+  projectID: ProjectID
+  agent?: AgentID
+  model?: ModelRef
+  cost: MoneyUSD
+  tokens: TokenUsageInfo
+  outcome?: "succeeded" | "failed" | "interrupted"
+  time: { created: number; updated: number; busy?: number; idle?: number; viewed?: number; archived?: number }
+  title?: string
+  location: LocationRef
+  subpath?: RelativePath
+  metadata?: SessionMetadata
+  permissions?: PermissionRuleset
+  revert?: SessionRevert
+}
+
 export type ConfigEntry =
   | {
       type: "document"
@@ -2922,6 +2977,27 @@ export type ConfigEntry =
       }
     }
   | { type: "directory"; path: AbsolutePath }
+
+export type BotRosterEntry = {
+  id: BotID
+  name: string
+  avatar?: string
+  description?: string
+  persona?: string
+  model?: ModelRef
+  toolPreset: BotToolPreset
+  tools: Array<string>
+  permissions: PermissionRuleset
+  workspace: AbsolutePath
+  primary: boolean
+  sessionID: SessionID
+  delegationDepth: number
+  status: BotStatus
+  time: { created: number; updated: number }
+  lastActivityAt?: number
+  lastPreview?: string
+  running: boolean
+}
 
 export type BotInfo = {
   id: BotID
@@ -3272,6 +3348,10 @@ export type V2Event =
   | ProviderUpdated
   | ModelUpdated
   | AgentUpdated
+  | BotCreated
+  | BotUpdated
+  | BotRemoved
+  | BotPrimaryChanged
   | SessionCreated
   | SessionAgentSelected
   | SessionModelSelected
@@ -4849,6 +4929,10 @@ export type EventSubscribeInput = {
         | "provider.updated"
         | "model.updated"
         | "agent.updated"
+        | "bot.created"
+        | "bot.updated"
+        | "bot.removed"
+        | "bot.primary.changed"
         | "session.created"
         | "session.agent.selected"
         | "session.model.selected"
@@ -5146,7 +5230,7 @@ export type ExperimentalAutomationDeleteInput = { readonly automationID: string 
 
 export type ExperimentalAutomationDeleteOutput = void
 
-export type ExperimentalBotListOutput = { data: Array<BotInfo> }["data"]
+export type ExperimentalBotListOutput = { data: Array<BotRosterEntry> }["data"]
 
 export type ExperimentalBotCreateInput = {
   readonly id?: string | undefined
@@ -5219,6 +5303,10 @@ export type ExperimentalBotPendingOutput = { data: Array<SessionInboxInfo1> }["d
 export type ExperimentalBotLogInput = { readonly botID: string }
 
 export type ExperimentalBotLogOutput = { data: Array<SessionMessageInfo1> }["data"]
+
+export type ExperimentalBotHistoryInput = { readonly botID: string }
+
+export type ExperimentalBotHistoryOutput = { data: Array<SessionInfo1> }["data"]
 
 export type ExperimentalArtifactsProvidersInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

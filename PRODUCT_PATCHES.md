@@ -61,12 +61,53 @@ must survive future imports so the product boundary stays intact.
   `/api/bot` when the surface stabilizes (move the route, drop the
   `experimental.` identifier prefix, note it in CHANGELOG).
 - Bot events (`bot.created|updated|removed|primary.changed`) are defined in
-  `@opencode/schema/bot` and published on the bus, but are not yet in the public
-  event manifest: adding them there also requires the plugin SDK event surface
-  to learn the types (Phase 2 work).
+  `@opencode/schema/bot`, published on the bus, and included in the public event
+  manifest, so generated clients and the desktop roster receive them live.
 - Reset archives the old pinned session and records it on the bot row;
   `Bot.purgeArchived` (hourly sweep node) removes archived sessions older than
   30 days.
+
+## Phase 2 — Desktop bot-first UX
+
+- Launch (`/`) lands on the primary bot's conversation, or a first-run screen
+  that creates Chief / opens the New Bot wizard. The project/session Home is no
+  longer routed.
+- The sidebar is a bot roster (chat-style tiles: avatar, name, last preview,
+  relative activity, primary marker, running dot, search, New Bot, Automations
+  and Settings rows). The effective tab layout is forced vertical underneath
+  the stored preference, which is kept untouched.
+- Bot routes are `/server/:serverKey/bot/:botID`; they resolve the bot's pinned
+  session and redirect to the existing session screen, so transcript,
+  composer, tool cards, inline approvals, and interrupt are reused unchanged.
+  `/server/:serverKey/session/:id` remains for deep links and debugging.
+- Bot events are in the public event manifest; the roster invalidates on
+  `bot.*` and relevant session events, with a 10s poll as backstop. Roster
+  previews derive from the last transcript message, falling back to the last
+  admitted (pending) user message.
+- New Bot wizard: templates (Blank/Chief/Research/Ops/Writer/Coder), name,
+  description, persona, tool preset (standard/reader/custom + tool list),
+  delegation depth, primary flag, and a BotAvatar picker (silhouette/colour
+  shuffle; stored as `silhouette:colour:seed`).
+- Bot details dialog: Overview (editable name/description/persona, avatar
+  shuffle, pause/resume, interrupt, set primary, reset with confirm, delete
+  with replacement-primary choice), History (archived conversations from
+  reset, 30-day retention note), Access (preset, effective tools, permission
+  rules). Routines/Memory/Approvals/Security tabs arrive with their phases.
+- Command palette: "New Bot" and "Pause all bots" (category Bot). "Connect
+  Google" arrives with the connector phase; there is no Google connector yet.
+- Session search is hidden from the palette; session lists/pickers are out of
+  normal navigation. The desktop session screen itself is unchanged and still
+  shows its project header for a bot's workspace session.
+- `Bot.roster` (bot list endpoint now returns roster entries) and
+  `Bot.history` (`GET /api/experimental/bot/:botID/history`) back the UI.
+
+Verification (2026-12-06): `bun run check` passes (37 tasks);
+`bun run lint:changed HEAD` clean for GUI files; core `bot.test.ts` (7 pass,
+incl. roster preview + history), server `bot.test.ts`, protocol
+ experimental-identifiers, app `bots/format.test.ts` + settings model tests,
+ and UI BotAvatar spec tests pass; `packages/app` production build succeeds.
+ Isolated-daemon HTTP smoke (temporary `PHOTON_HOME`, port 27199): empty
+ roster, create Chief, roster entry fields, history empty then 1 after reset.
 
 ## Deferred Phase 0 items
 

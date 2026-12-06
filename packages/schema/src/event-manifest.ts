@@ -3,6 +3,7 @@ export * as EventManifest from "./event-manifest.js"
 import { Schema } from "effect"
 import { Agent } from "./agent.js"
 import { Artifact } from "./artifact.js"
+import { Bot } from "./bot.js"
 import { Command } from "./command.js"
 import { Config } from "./config.js"
 import { Credential } from "./credential.js"
@@ -50,6 +51,7 @@ const foundationDefinitions = Event.inventory(
   ...Provider.Event.Definitions,
   ...Model.Event.Definitions,
   ...Agent.Event.Definitions,
+  ...Bot.Event.Definitions,
   ...coreDefinitions,
 )
 

@@ -369,7 +369,7 @@ export const defaultSettings: Settings = {
     followUpBehavior: "steer",
     questionSubmitKey: "enter",
   },
-  appearance: { fontSize: 14, mono: "", sans: "", terminal: "", tabLayout: "horizontal", reduceMotion: "system" },
+  appearance: { fontSize: 14, mono: "", sans: "", terminal: "", tabLayout: "vertical", reduceMotion: "system" },
   keybinds: {},
   permissions: { autoApprove: false, autoApproveProjects: {} },
   workspaces: { defaultDestination: "last-used", lastUsed: {} },
@@ -622,20 +622,9 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         setTerminalFont(value: string) {
           setStore("appearance", "terminal", value.trim() ? value : "")
         },
-        // The List layout always uses the sidebar, and the prototype has no Inbox, so both read as side tabs.
-        tabLayout: createMemo((): TabLayout => {
-          const stored = store.appearance?.tabLayout ?? defaultSettings.appearance.tabLayout
-          const prototype = sidebarOrganize() === "consolidated"
-
-          // New navigation places itself: Tabs at the top use the titlebar row, everything else the sidebar.
-          if (newNavigation()) {
-            return navigation().mode === "tabs" && navigation().tabPosition === "top" ? "horizontal" : "vertical"
-          }
-
-          if (prototype && (store.appearance?.navigation === "list" || stored === "inbox")) return "vertical"
-
-          return stored
-        }),
+        // Photon is sidebar-first: the bot roster lives in the sidebar, so the effective layout is
+        // always vertical. The stored preference is kept untouched underneath.
+        tabLayout: createMemo((): TabLayout => "vertical"),
         /** Where tabs go when the prototype's Tabs layout is chosen, whatever the List layout forces meanwhile. */
         tabPosition: createMemo(() => (store.appearance?.tabLayout === "horizontal" ? "horizontal" : "vertical")),
         setTabLayout(value: TabLayout) {
