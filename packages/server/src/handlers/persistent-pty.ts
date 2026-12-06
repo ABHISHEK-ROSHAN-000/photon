@@ -24,6 +24,7 @@ import { makeArtifact } from "./artifact"
 import { makeBlob } from "./blob"
 import { makeBrowserTunnel } from "./experimental/browser-tunnel"
 import { makeAutomation } from "./automation"
+import { makeBot } from "./bot"
 import { makeJob } from "./job"
 import { makeMachine, makeMachineLink } from "./machine"
 import { makePersistentPtyHandoff } from "./persistent-pty-handoff"
@@ -46,6 +47,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const mediaGet = yield* makeMediaGet
     const blob = yield* makeBlob
     const automation = yield* makeAutomation
+    const bot = yield* makeBot
     const machine = yield* makeMachine
     const machineLink = yield* makeMachineLink
     const browserTunnel = yield* makeBrowserTunnel
@@ -100,6 +102,17 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("automation.resume", (ctx) => automation.resume(ctx.params.automationID))
       .handle("automation.run", (ctx) => automation.run(ctx.params.automationID))
       .handle("automation.delete", (ctx) => automation.remove(ctx.params.automationID))
+      .handle("bot.list", () => bot.list())
+      .handle("bot.create", (ctx) => bot.create(ctx.payload))
+      .handle("bot.get", (ctx) => bot.get(ctx.params.botID))
+      .handle("bot.update", (ctx) => bot.update(ctx.params.botID, ctx.payload))
+      .handle("bot.remove", (ctx) => bot.remove(ctx.params.botID, ctx.payload))
+      .handle("bot.prompt", (ctx) => bot.prompt(ctx.params.botID, ctx.payload))
+      .handle("bot.interrupt", (ctx) => bot.interrupt(ctx.params.botID))
+      .handle("bot.reset", (ctx) => bot.reset(ctx.params.botID))
+      .handle("bot.setPrimary", (ctx) => bot.setPrimary(ctx.params.botID))
+      .handle("bot.pending", (ctx) => bot.pending(ctx.params.botID))
+      .handle("bot.log", (ctx) => bot.log(ctx.params.botID))
       .handle(
         "persistentPty.read",
         Effect.fnUntraced(function* (ctx) {

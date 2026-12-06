@@ -276,6 +276,27 @@ import type {
   ExperimentalAutomationRunOutput,
   ExperimentalAutomationDeleteInput,
   ExperimentalAutomationDeleteOutput,
+  ExperimentalBotListOutput,
+  ExperimentalBotCreateInput,
+  ExperimentalBotCreateOutput,
+  ExperimentalBotGetInput,
+  ExperimentalBotGetOutput,
+  ExperimentalBotUpdateInput,
+  ExperimentalBotUpdateOutput,
+  ExperimentalBotRemoveInput,
+  ExperimentalBotRemoveOutput,
+  ExperimentalBotPromptInput,
+  ExperimentalBotPromptOutput,
+  ExperimentalBotInterruptInput,
+  ExperimentalBotInterruptOutput,
+  ExperimentalBotResetInput,
+  ExperimentalBotResetOutput,
+  ExperimentalBotSetPrimaryInput,
+  ExperimentalBotSetPrimaryOutput,
+  ExperimentalBotPendingInput,
+  ExperimentalBotPendingOutput,
+  ExperimentalBotLogInput,
+  ExperimentalBotLogOutput,
   ExperimentalArtifactsProvidersInput,
   ExperimentalArtifactsProvidersOutput,
   ExperimentalArtifactsListInput,
@@ -1798,6 +1819,156 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+      },
+      bot: {
+        list: (requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotListOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/bot`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        create: (input: ExperimentalBotCreateInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotCreateOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/bot`,
+              body: {
+                id: input["id"],
+                name: input["name"],
+                avatar: input["avatar"],
+                description: input["description"],
+                persona: input["persona"],
+                model: input["model"],
+                toolPreset: input["toolPreset"],
+                tools: input["tools"],
+                permissions: input["permissions"],
+                delegationDepth: input["delegationDepth"],
+                primary: input["primary"],
+              },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        get: (input: ExperimentalBotGetInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotGetOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        update: (input: ExperimentalBotUpdateInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotUpdateOutput }>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}`,
+              body: {
+                name: input["name"],
+                avatar: input["avatar"],
+                description: input["description"],
+                persona: input["persona"],
+                model: input["model"],
+                toolPreset: input["toolPreset"],
+                tools: input["tools"],
+                permissions: input["permissions"],
+                delegationDepth: input["delegationDepth"],
+                status: input["status"],
+              },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        remove: (input: ExperimentalBotRemoveInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalBotRemoveOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/remove`,
+              body: { replacementID: input["replacementID"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401, 404],
+              empty: true,
+            },
+            requestOptions,
+          ),
+        prompt: (input: ExperimentalBotPromptInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotPromptOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/prompt`,
+              body: { id: input["id"], text: input["text"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        interrupt: (input: ExperimentalBotInterruptInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotInterruptOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/interrupt`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        reset: (input: ExperimentalBotResetInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotResetOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/reset`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        setPrimary: (input: ExperimentalBotSetPrimaryInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotSetPrimaryOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/set-primary`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        pending: (input: ExperimentalBotPendingInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotPendingOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/pending`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        log: (input: ExperimentalBotLogInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotLogOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/log`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
       },
       artifacts: {
         providers: (input?: ExperimentalArtifactsProvidersInput, requestOptions?: RequestOptions) =>

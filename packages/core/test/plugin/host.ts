@@ -527,6 +527,7 @@ function agentInfo(value: Agent.Info) {
       body: { ...value.request.body },
     },
     permissions: value.permissions.map((permission) => ({ ...permission })),
+    tools: value.tools && [...value.tools],
   }
 }
 

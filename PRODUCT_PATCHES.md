@@ -44,6 +44,30 @@ must survive future imports so the product boundary stays intact.
   tags, or remote.
 - Do not upload `docs/PHOTON_PLAN.md`.
 
+## Phase 1 — Bot domain
+
+- Bots are a facade over the session engine: `Bot` service (core) owns bot rows,
+  workspaces under `<photon-home>/agents/<bot-id>/workspace`, and the pinned
+  session pointer. `Bot.prompt`/`interrupt` delegate to `Session.*`.
+- A bot's agent is defined by a generated `opencode.json` in its workspace
+  (agent id `bot`), so persona/model/tools/permissions survive restarts through
+  normal config discovery. `AGENTS.md` in the workspace carries the persona.
+- Tool allowlists are enforced at snapshot materialization (`Tool.Policy.allow`):
+  advertisement and execution are both limited, and the synthetic Code Mode
+  `execute` tool needs its own allow entry. Reader preset allowlist:
+  `read`, `glob`, `grep`, `webfetch`, `websearch`.
+- The Bot HTTP API starts **experimental** (`/api/experimental/bot`, client
+  `experimental.bot.*`) per repo policy for new endpoints. Graduate it to
+  `/api/bot` when the surface stabilizes (move the route, drop the
+  `experimental.` identifier prefix, note it in CHANGELOG).
+- Bot events (`bot.created|updated|removed|primary.changed`) are defined in
+  `@opencode/schema/bot` and published on the bus, but are not yet in the public
+  event manifest: adding them there also requires the plugin SDK event surface
+  to learn the types (Phase 2 work).
+- Reset archives the old pinned session and records it on the bot row;
+  `Bot.purgeArchived` (hourly sweep node) removes archived sessions older than
+  30 days.
+
 ## Deferred Phase 0 items
 
 - Desktop icon assets are still the imported originals. Regenerate them later;

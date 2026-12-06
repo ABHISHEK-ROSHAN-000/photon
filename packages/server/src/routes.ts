@@ -41,6 +41,7 @@ import { SessionSearchBuild } from "@opencode/core/session/search-build"
 import { ModelsDev } from "@opencode/core/models-dev"
 import { SessionRestart } from "@opencode/core/session/execution/restart"
 import { Automation } from "@opencode/core/automation"
+import { Bot } from "@opencode/core/bot"
 import { PluginUpdate } from "@opencode/core/plugin/update"
 import { SdkPlugins } from "@opencode/core/plugin/sdk"
 import { WellKnown } from "@opencode/core/wellknown"
@@ -112,6 +113,8 @@ const applicationServiceNodes = [
   LocationActivity.node,
   SessionRestart.node,
   Automation.node,
+  Bot.node,
+  Bot.purgeNode,
   // Read by the blob route.
   BlobStore.node,
   // Started with the server, so its leader election and polling resume jobs even before anyone calls the video API.

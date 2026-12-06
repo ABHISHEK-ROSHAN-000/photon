@@ -352,6 +352,15 @@ export class AutomationNotFoundError extends Schema.TaggedError<AutomationNotFou
   { httpApiStatus: 404 },
 ) {}
 
+export class BotNotFoundError extends Schema.TaggedError<BotNotFoundError>()(
+  "BotNotFoundError",
+  {
+    botID: Schema.String,
+    message: Schema.String,
+  },
+  { httpApiStatus: 404 },
+) {}
+
 export class VideoNotFoundError extends Schema.TaggedError<VideoNotFoundError>()(
   "VideoNotFoundError",
   {

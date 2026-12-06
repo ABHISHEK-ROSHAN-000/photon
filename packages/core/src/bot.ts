@@ -1,0 +1,520 @@
+export * as Bot from "./bot.js"
+
+import { asc, eq } from "drizzle-orm"
+import { Clock, Context, DateTime, Duration, Effect, Layer, Schedule, Schema } from "effect"
+import { Bot } from "@opencode/schema/bot"
+import { Agent } from "./agent.js"
+import { Bus } from "./bus.js"
+import { Database } from "./database/database.js"
+import { Location } from "./location.js"
+import { AbsolutePath } from "@opencode/schema/schema"
+import { Session } from "./session.js"
+import { BotTable } from "./bot/sql.js"
+import { makeGlobalNode, Node } from "@opencode/util/effect/app-node"
+import { LayerNode } from "@opencode/util/effect/layer-node"
+import { FSUtil } from "@opencode/util/fs-util"
+import { Global } from "@opencode/util/global"
+import path from "node:path"
+
+export const ID = Bot.ID
+export type ID = Bot.ID
+
+export const Info = Bot.Info
+export type Info = Bot.Info
+
+export const ToolPreset = Bot.ToolPreset
+export type ToolPreset = Bot.ToolPreset
+
+export const Status = Bot.Status
+export type Status = Bot.Status
+
+export const Event = Bot.Event
+
+export const CreateInput = Bot.CreateInput
+export type CreateInput = Bot.CreateInput
+
+export const UpdateInput = Bot.UpdateInput
+export type UpdateInput = Bot.UpdateInput
+
+export const PromptInput = Bot.PromptInput
+export type PromptInput = Bot.PromptInput
+
+export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Bot.NotFoundError", {
+  botID: ID,
+  message: Schema.String,
+}) {}
+
+export class InvalidError extends Schema.TaggedError<InvalidError>()("Bot.InvalidError", {
+  message: Schema.String,
+}) {}
+
+/** Tools a reader bot may use: information gathering only, never mutation or sending. */
+export const READER_TOOLS: readonly string[] = ["read", "glob", "grep", "webfetch", "websearch"]
+
+const AGENT_ID = Agent.ID.make("bot")
+const RETENTION_MS = Duration.toMillis(Duration.days(30))
+const SWEEP_INTERVAL = Duration.hours(1)
+
+type Row = typeof BotTable.$inferSelect
+
+export interface Interface {
+  /** Returns every bot, oldest first. */
+  readonly list: () => Effect.Effect<Info[]>
+  /** Returns one bot by ID. */
+  readonly get: (id: ID) => Effect.Effect<Info, NotFoundError>
+  /** Creates a bot, its workspace, and its pinned conversation session. */
+  readonly create: (input: Bot.CreateInput) => Effect.Effect<Info, InvalidError | NotFoundError>
+  /** Updates editable bot fields and rewrites the workspace agent configuration. */
+  readonly update: (id: ID, input: Bot.UpdateInput) => Effect.Effect<Info, NotFoundError | InvalidError>
+  /**
+   * Deletes a bot, its pinned and archived sessions, and its workspace. Deleting the primary bot
+   * requires `replacementID` naming the bot that becomes primary instead.
+   */
+  readonly remove: (id: ID, replacementID?: ID) => Effect.Effect<void, NotFoundError | InvalidError>
+  /** Admits a user message to the bot's pinned conversation and wakes it. */
+  readonly prompt: (
+    id: ID,
+    input: {
+      readonly id?: Bot.PromptInput["id"]
+      readonly text: string
+      readonly delivery?: "steer" | "queue"
+    },
+  ) => Effect.Effect<import("@opencode/schema/session-inbox").SessionInbox.Info, NotFoundError | InvalidError>
+  /** Interrupts work running in the bot's pinned conversation. */
+  readonly interrupt: (id: ID) => Effect.Effect<boolean, NotFoundError>
+  /** Archives the pinned conversation, starts a fresh one, and updates the bot's pointer. */
+  readonly reset: (id: ID) => Effect.Effect<Info, NotFoundError | InvalidError>
+  /** Makes one bot the primary bot, clearing the flag everywhere else. */
+  readonly setPrimary: (id: ID) => Effect.Effect<Info, NotFoundError>
+  /** Unpromoted inbox items waiting in the bot's pinned conversation. */
+  readonly pending: (id: ID) => Effect.Effect<ReadonlyArray<import("@opencode/schema/session-inbox").SessionInbox.Info>, NotFoundError>
+  /** Full visible transcript of the bot's pinned conversation. */
+  readonly log: (id: ID) => Effect.Effect<ReadonlyArray<import("@opencode/schema/session-message").SessionMessage.Info>, NotFoundError | InvalidError>
+  /** Purges archived bot sessions older than the 30-day retention window. */
+  readonly purgeArchived: () => Effect.Effect<void>
+}
+
+export class Service extends Context.Service<Service, Interface>()("@opencode/Bot") {}
+
+type BotFields = {
+  readonly name: string
+  readonly description?: string
+  readonly persona?: string
+  readonly model?: Bot.Info["model"]
+  readonly toolPreset: Bot.ToolPreset
+  readonly tools: readonly string[]
+  readonly permissions: Bot.Info["permissions"]
+  readonly workspace: string
+}
+
+const effectiveTools = (preset: Bot.ToolPreset, tools: readonly string[]): readonly string[] | undefined => {
+  if (preset === "reader") return READER_TOOLS
+  if (preset === "custom") return tools
+  return tools.length > 0 ? tools : undefined
+}
+
+const layer = Layer.effect(
+  Service,
+  Effect.gen(function* () {
+    const db = (yield* Database.Service).db
+    const bus = yield* Bus.Service
+    const global = yield* Global.Service
+    const fs = yield* FSUtil.Service
+    const sessions = yield* Session.Service
+
+    const stored = (row: Row): Info => ({
+      id: row.id,
+      name: row.name,
+      ...(row.avatar === null ? {} : { avatar: row.avatar }),
+      ...(row.description === null ? {} : { description: row.description }),
+      ...(row.persona === null ? {} : { persona: row.persona }),
+      ...(row.model === null ? {} : { model: row.model }),
+      toolPreset: row.tool_preset,
+      tools: row.tools,
+      permissions: row.permissions,
+      workspace: AbsolutePath.make(row.workspace),
+      primary: row.primary,
+      sessionID: row.session_id,
+      delegationDepth: row.delegation_depth,
+      status: row.status,
+      time: { created: DateTime.makeUnsafe(row.time_created), updated: DateTime.makeUnsafe(row.time_updated) },
+    })
+
+    const find = (id: ID) =>
+      db.select().from(BotTable).where(eq(BotTable.id, id)).get().pipe(Effect.orDie)
+
+    const requireBot = Effect.fnUntraced(function* (id: ID) {
+      const row = yield* find(id)
+      if (!row) return yield* new NotFoundError({ botID: id, message: `Bot not found: ${id}` })
+      return row
+    })
+
+    const writeWorkspace = Effect.fnUntraced(function* (fields: BotFields) {
+      yield* fs.ensureDir(fields.workspace)
+      const agentsMd = [
+        `# ${fields.name}`,
+        "",
+        ...(fields.description ? [fields.description, ""] : []),
+        "## Persona",
+        "",
+        fields.persona ?? "You are a helpful Photon bot.",
+        "",
+        "## Workspace",
+        "",
+        "This directory is your personal workspace. Work here by default.",
+        "",
+      ].join("\n")
+      yield* fs.writeFileString(path.join(fields.workspace, "AGENTS.md"), agentsMd)
+      const tools = effectiveTools(fields.toolPreset, fields.tools)
+      const agent: Record<string, unknown> = {
+        description: fields.description ?? fields.name,
+        mode: "primary",
+        ...(fields.persona === undefined ? {} : { system: fields.persona }),
+        ...(fields.model === undefined
+          ? {}
+          : {
+              model: {
+                providerID: fields.model.providerID,
+                model: fields.model.id,
+                ...(fields.model.variant === undefined ? {} : { variant: fields.model.variant }),
+              },
+            }),
+        ...(tools === undefined ? {} : { tools: [...tools] }),
+        ...(fields.permissions.length > 0 ? { permissions: fields.permissions } : {}),
+      }
+      yield* fs.writeFileString(
+        path.join(fields.workspace, "opencode.json"),
+        JSON.stringify({ agents: { bot: agent } }, null, 2) + "\n",
+      )
+    })
+
+    const createSession = Effect.fnUntraced(function* (id: ID, fields: BotFields) {
+      return yield* sessions
+        .create({
+          location: Location.Ref.make({ directory: AbsolutePath.make(fields.workspace) }),
+          agent: AGENT_ID,
+          title: fields.name,
+          ...(fields.model === undefined ? {} : { model: fields.model }),
+          metadata: { botID: id },
+        })
+        .pipe(
+          Effect.catchTag("Session.NotFoundError", (error) =>
+            Effect.fail(new InvalidError({ message: `Could not create the bot session: ${error.message}` })),
+          ),
+        )
+    })
+
+    const list = Effect.fn("Bot.list")(function* () {
+      const rows = yield* db
+        .select()
+        .from(BotTable)
+        .orderBy(asc(BotTable.time_created), asc(BotTable.id))
+        .all()
+        .pipe(Effect.orDie)
+      return rows.map(stored)
+    })
+
+    const get = Effect.fn("Bot.get")(function* (id: ID) {
+      return stored(yield* requireBot(id))
+    })
+
+    const create = Effect.fn("Bot.create")(function* (input: Bot.CreateInput) {
+      const id = input.id ?? Bot.ID.create()
+      if (yield* find(id)) return yield* new InvalidError({ message: `Bot already exists: ${id}` })
+      const workspace = path.join(path.dirname(global.data), "agents", id, "workspace")
+      const fields: BotFields = {
+        name: input.name,
+        ...(input.description === undefined ? {} : { description: input.description }),
+        ...(input.persona === undefined ? {} : { persona: input.persona }),
+        ...(input.model === undefined ? {} : { model: input.model }),
+        toolPreset: input.toolPreset ?? "standard",
+        tools: input.tools ?? [],
+        permissions: input.permissions ?? [],
+        workspace,
+      }
+      yield* writeWorkspace(fields).pipe(
+        Effect.mapError((error) =>
+          error instanceof InvalidError
+            ? error
+            : new InvalidError({ message: error instanceof Error ? error.message : "Could not write the bot workspace" }),
+        ),
+      )
+      const session = yield* createSession(id, fields)
+      const now = yield* Clock.currentTimeMillis
+      yield* db
+        .transaction((tx) =>
+          Effect.gen(function* () {
+            const first = yield* tx.select({ id: BotTable.id }).from(BotTable).get()
+            const primary = input.primary ?? first === undefined
+            if (primary) yield* tx.update(BotTable).set({ primary: false }).run()
+            yield* tx
+              .insert(BotTable)
+              .values({
+                id,
+                name: fields.name,
+                avatar: input.avatar ?? null,
+                description: fields.description ?? null,
+                persona: fields.persona ?? null,
+                model: fields.model ?? null,
+                tool_preset: fields.toolPreset,
+                tools: [...fields.tools],
+                permissions: fields.permissions,
+                workspace,
+                primary,
+                session_id: session.id,
+                archived_sessions: [],
+                delegation_depth: input.delegationDepth ?? 0,
+                status: "active",
+                time_created: now,
+                time_updated: now,
+              })
+              .run()
+          }),
+        )
+        .pipe(Effect.orDie)
+      yield* bus.publish(Bot.Event.Created, { botID: id }, { global: true })
+      return stored(yield* requireBot(id))
+    })
+
+    const update = Effect.fn("Bot.update")(function* (id: ID, input: Bot.UpdateInput) {
+      const row = yield* requireBot(id)
+      const fields: BotFields = {
+        name: input.name ?? row.name,
+        description: input.description ?? row.description ?? undefined,
+        persona: input.persona ?? row.persona ?? undefined,
+        model: input.model ?? row.model ?? undefined,
+        toolPreset: input.toolPreset ?? row.tool_preset,
+        tools: input.tools ?? row.tools,
+        permissions: input.permissions ?? row.permissions,
+        workspace: row.workspace,
+      }
+      yield* writeWorkspace(fields).pipe(
+        Effect.mapError((error) =>
+          error instanceof InvalidError
+            ? error
+            : new InvalidError({ message: error instanceof Error ? error.message : "Could not write the bot workspace" }),
+        ),
+      )
+      const now = yield* Clock.currentTimeMillis
+      yield* db
+        .update(BotTable)
+        .set({
+          name: fields.name,
+          avatar: input.avatar ?? row.avatar,
+          description: fields.description ?? null,
+          persona: fields.persona ?? null,
+          model: fields.model ?? null,
+          tool_preset: fields.toolPreset,
+          tools: [...fields.tools],
+          permissions: fields.permissions,
+          delegation_depth: input.delegationDepth ?? row.delegation_depth,
+          status: input.status ?? row.status,
+          time_updated: now,
+        })
+        .where(eq(BotTable.id, id))
+        .run()
+        .pipe(Effect.orDie)
+      yield* bus.publish(Bot.Event.Updated, { botID: id }, { global: true })
+      return stored(yield* requireBot(id))
+    })
+
+    const remove = Effect.fn("Bot.remove")(function* (id: ID, replacementID?: ID) {
+      const row = yield* requireBot(id)
+      if (row.primary && replacementID === undefined) {
+        const remaining = yield* db.select({ id: BotTable.id }).from(BotTable).all().pipe(Effect.orDie)
+        if (remaining.length > 1)
+          return yield* new InvalidError({
+            message: "Choose a replacement primary bot before deleting the primary bot",
+          })
+      }
+      if (replacementID !== undefined) {
+        if (replacementID === id)
+          return yield* new InvalidError({ message: "The replacement primary cannot be the bot being deleted" })
+        yield* requireBot(replacementID)
+      }
+      yield* db
+        .transaction((tx) =>
+          Effect.gen(function* () {
+            if (replacementID !== undefined)
+              yield* tx.update(BotTable).set({ primary: true }).where(eq(BotTable.id, replacementID)).run()
+            yield* tx.delete(BotTable).where(eq(BotTable.id, id)).run()
+          }),
+        )
+        .pipe(Effect.orDie)
+      yield* sessions.remove(row.session_id).pipe(Effect.ignore)
+      yield* Effect.forEach(row.archived_sessions, (sessionID) => sessions.remove(sessionID).pipe(Effect.ignore), {
+        discard: true,
+      })
+      yield* fs.remove(path.dirname(row.workspace), { recursive: true, force: true }).pipe(Effect.ignore)
+      yield* bus.publish(Bot.Event.Removed, { botID: id }, { global: true })
+    })
+
+    const prompt = Effect.fn("Bot.prompt")(function* (
+      id: ID,
+      input: { readonly id?: Bot.PromptInput["id"]; readonly text: string; readonly delivery?: "steer" | "queue" },
+    ) {
+      const row = yield* requireBot(id)
+      if (row.status === "paused")
+        return yield* new InvalidError({ message: `Bot is paused: ${row.name}` })
+      return yield* sessions
+        .prompt({
+          sessionID: row.session_id,
+          ...(input.id === undefined ? {} : { id: input.id }),
+          text: input.text,
+          ...(input.delivery === undefined ? {} : { delivery: input.delivery }),
+        })
+        .pipe(
+          Effect.catchTag("Session.NotFoundError", (error) =>
+            Effect.fail(new InvalidError({ message: `Bot session not found: ${error.sessionID}` })),
+          ),
+          Effect.catch((error) =>
+            Effect.fail(
+              new InvalidError({
+                message: error instanceof Error ? error.message : `Could not prompt bot ${row.name}`,
+              }),
+            ),
+          ),
+        )
+    })
+
+    const interrupt = Effect.fn("Bot.interrupt")(function* (id: ID) {
+      const row = yield* requireBot(id)
+      return yield* sessions.interrupt(row.session_id)
+    })
+
+    const reset = Effect.fn("Bot.reset")(function* (id: ID) {
+      const row = yield* requireBot(id)
+      yield* sessions
+        .archive(row.session_id)
+        .pipe(Effect.catchTag("Session.NotFoundError", () => Effect.void))
+      const fields: BotFields = {
+        name: row.name,
+        ...(row.description === null ? {} : { description: row.description }),
+        ...(row.persona === null ? {} : { persona: row.persona }),
+        ...(row.model === null ? {} : { model: row.model }),
+        toolPreset: row.tool_preset,
+        tools: row.tools,
+        permissions: row.permissions,
+        workspace: row.workspace,
+      }
+      const session = yield* createSession(id, fields)
+      const now = yield* Clock.currentTimeMillis
+      yield* db
+        .update(BotTable)
+        .set({
+          session_id: session.id,
+          archived_sessions: [...row.archived_sessions, row.session_id],
+          time_updated: now,
+        })
+        .where(eq(BotTable.id, id))
+        .run()
+        .pipe(Effect.orDie)
+      yield* bus.publish(Bot.Event.Updated, { botID: id }, { global: true })
+      return stored(yield* requireBot(id))
+    })
+
+    const setPrimary = Effect.fn("Bot.setPrimary")(function* (id: ID) {
+      yield* requireBot(id)
+      const now = yield* Clock.currentTimeMillis
+      yield* db
+        .transaction((tx) =>
+          Effect.gen(function* () {
+            yield* tx.update(BotTable).set({ primary: false }).run()
+            yield* tx
+              .update(BotTable)
+              .set({ primary: true, time_updated: now })
+              .where(eq(BotTable.id, id))
+              .run()
+          }),
+        )
+        .pipe(Effect.orDie)
+      yield* bus.publish(Bot.Event.PrimaryChanged, { botID: id }, { global: true })
+      return stored(yield* requireBot(id))
+    })
+
+    const pending = Effect.fn("Bot.pending")(function* (id: ID) {
+      const row = yield* requireBot(id)
+      return yield* sessions.inbox(row.session_id).pipe(
+        Effect.catchTag("Session.NotFoundError", () =>
+          Effect.fail(new NotFoundError({ botID: id, message: `Bot session not found for bot: ${id}` })),
+        ),
+      )
+    })
+
+    const log = Effect.fn("Bot.log")(function* (id: ID) {
+      const row = yield* requireBot(id)
+      return yield* sessions.context(row.session_id).pipe(
+        Effect.catchTag("Session.NotFoundError", () =>
+          Effect.fail(new NotFoundError({ botID: id, message: `Bot session not found for bot: ${id}` })),
+        ),
+        Effect.catchTag("Session.MessageDecodeError", (error) =>
+          Effect.fail(new InvalidError({ message: error.message })),
+        ),
+      )
+    })
+
+    const purgeArchived = Effect.fnUntraced(function* () {
+      const now = yield* Clock.currentTimeMillis
+      const cutoff = now - RETENTION_MS
+      const rows = yield* db.select().from(BotTable).all().pipe(Effect.orDie)
+      for (const row of rows) {
+        const kept: Row["archived_sessions"][number][] = []
+        for (const sessionID of row.archived_sessions) {
+          const session = yield* sessions.get(sessionID).pipe(Effect.option)
+          if (session._tag === "None") continue
+          const archived = session.value.time.archived
+          if (archived !== undefined && DateTime.toEpochMillis(archived) < cutoff) {
+            yield* sessions.remove(sessionID).pipe(Effect.ignore)
+            continue
+          }
+          kept.push(sessionID)
+        }
+        if (kept.length !== row.archived_sessions.length)
+          yield* db
+            .update(BotTable)
+            .set({ archived_sessions: kept })
+            .where(eq(BotTable.id, row.id))
+            .run()
+            .pipe(Effect.orDie)
+      }
+    })
+
+    return Service.of({
+      list,
+      get,
+      create,
+      update,
+      remove,
+      prompt,
+      interrupt,
+      reset,
+      setPrimary,
+      pending,
+      log,
+      purgeArchived,
+    })
+  }),
+)
+
+export const node: LayerNode.Provider<Service, never, typeof Node.tags.values.global> = makeGlobalNode({
+  service: Service,
+  layer,
+  deps: [Database.node, Bus.node, Global.node, FSUtil.node, Session.node],
+})
+
+export const purgeNode = makeGlobalNode({
+  name: "bot-retention",
+  layer: Layer.effectDiscard(
+    Effect.gen(function* () {
+      const bot = yield* Service
+      yield* bot
+        .purgeArchived()
+        .pipe(
+          Effect.ignoreCause({ log: "Error", message: "Bot retention sweep failed" }),
+          Effect.repeat(Schedule.spaced(SWEEP_INTERVAL)),
+          Effect.forkScoped,
+        )
+    }),
+  ),
+  deps: [node],
+})

@@ -196,7 +196,11 @@ const layer = Layer.effect(
         ).pipe(Context.add(Location.Service, location)),
         agents: Context.make(CodeModeAgents.Service, agentRunner),
         // An agent that can't run `execute` (such as explore) keeps every tool direct, so give it the flag-off policy.
-        tools: modelTools({ model: policyModel, websearch: hasWebSearch, fullCodeMode: mode.full }),
+        // An agent tool allowlist narrows materialization itself, ahead of permission rules.
+        tools: {
+          ...modelTools({ model: policyModel, websearch: hasWebSearch, fullCodeMode: mode.full }),
+          allow: agent.info.tools ? new Set(agent.info.tools) : undefined,
+        },
       })
       const cwd = yield* sessionCwd.current(session.id)
       const loaded = yield* Effect.all(

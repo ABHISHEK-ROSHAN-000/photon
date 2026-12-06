@@ -274,6 +274,27 @@ import type {
   ExperimentalAutomationRunOutput,
   ExperimentalAutomationDeleteInput,
   ExperimentalAutomationDeleteOutput,
+  ExperimentalBotListOutput,
+  ExperimentalBotCreateInput,
+  ExperimentalBotCreateOutput,
+  ExperimentalBotGetInput,
+  ExperimentalBotGetOutput,
+  ExperimentalBotUpdateInput,
+  ExperimentalBotUpdateOutput,
+  ExperimentalBotRemoveInput,
+  ExperimentalBotRemoveOutput,
+  ExperimentalBotPromptInput,
+  ExperimentalBotPromptOutput,
+  ExperimentalBotInterruptInput,
+  ExperimentalBotInterruptOutput,
+  ExperimentalBotResetInput,
+  ExperimentalBotResetOutput,
+  ExperimentalBotSetPrimaryInput,
+  ExperimentalBotSetPrimaryOutput,
+  ExperimentalBotPendingInput,
+  ExperimentalBotPendingOutput,
+  ExperimentalBotLogInput,
+  ExperimentalBotLogOutput,
   ExperimentalArtifactsProvidersInput,
   ExperimentalArtifactsProvidersOutput,
   ExperimentalArtifactsListInput,
@@ -1808,6 +1829,124 @@ const EndpointExperimentalAutomationDelete =
       ),
     )
 
+const EndpointExperimentalBotList = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalBotListOutput>()(
+    raw["bot.list"]({}).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalBotCreate = (raw: RawClient["server.experimental"]) => (input: ExperimentalBotCreateInput) =>
+  preserveEffect<ExperimentalBotCreateOutput>()(
+    raw["bot.create"]({
+      payload: {
+        id: input["id"],
+        name: input["name"],
+        avatar: input["avatar"],
+        description: input["description"],
+        persona: input["persona"],
+        model: input["model"],
+        toolPreset: input["toolPreset"],
+        tools: input["tools"],
+        permissions: input["permissions"],
+        delegationDepth: input["delegationDepth"],
+        primary: input["primary"],
+      },
+    }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalBotGet = (raw: RawClient["server.experimental"]) => (input: ExperimentalBotGetInput) =>
+  preserveEffect<ExperimentalBotGetOutput>()(
+    raw["bot.get"]({ params: { botID: input["botID"] } }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalBotUpdate = (raw: RawClient["server.experimental"]) => (input: ExperimentalBotUpdateInput) =>
+  preserveEffect<ExperimentalBotUpdateOutput>()(
+    raw["bot.update"]({
+      params: { botID: input["botID"] },
+      payload: {
+        name: input["name"],
+        avatar: input["avatar"],
+        description: input["description"],
+        persona: input["persona"],
+        model: input["model"],
+        toolPreset: input["toolPreset"],
+        tools: input["tools"],
+        permissions: input["permissions"],
+        delegationDepth: input["delegationDepth"],
+        status: input["status"],
+      },
+    }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalBotRemove = (raw: RawClient["server.experimental"]) => (input: ExperimentalBotRemoveInput) =>
+  preserveEffect<ExperimentalBotRemoveOutput>()(
+    raw["bot.remove"]({ params: { botID: input["botID"] }, payload: { replacementID: input["replacementID"] } }).pipe(
+      Effect.mapError(mapClientError),
+    ),
+  )
+
+const EndpointExperimentalBotPrompt = (raw: RawClient["server.experimental"]) => (input: ExperimentalBotPromptInput) =>
+  preserveEffect<ExperimentalBotPromptOutput>()(
+    raw["bot.prompt"]({ params: { botID: input["botID"] }, payload: { id: input["id"], text: input["text"] } }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalBotInterrupt =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalBotInterruptInput) =>
+    preserveEffect<ExperimentalBotInterruptOutput>()(
+      raw["bot.interrupt"]({ params: { botID: input["botID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalBotReset = (raw: RawClient["server.experimental"]) => (input: ExperimentalBotResetInput) =>
+  preserveEffect<ExperimentalBotResetOutput>()(
+    raw["bot.reset"]({ params: { botID: input["botID"] } }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalBotSetPrimary =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalBotSetPrimaryInput) =>
+    preserveEffect<ExperimentalBotSetPrimaryOutput>()(
+      raw["bot.setPrimary"]({ params: { botID: input["botID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalBotPending =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalBotPendingInput) =>
+    preserveEffect<ExperimentalBotPendingOutput>()(
+      raw["bot.pending"]({ params: { botID: input["botID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalBotLog = (raw: RawClient["server.experimental"]) => (input: ExperimentalBotLogInput) =>
+  preserveEffect<ExperimentalBotLogOutput>()(
+    raw["bot.log"]({ params: { botID: input["botID"] } }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
 const EndpointExperimentalArtifactsProviders =
   (raw: RawClient["server.experimental"]) => (input?: ExperimentalArtifactsProvidersInput) =>
     preserveEffect<ExperimentalArtifactsProvidersOutput>()(
@@ -2098,6 +2237,19 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     resume: EndpointExperimentalAutomationResume(raw),
     run: EndpointExperimentalAutomationRun(raw),
     delete: EndpointExperimentalAutomationDelete(raw),
+  },
+  bot: {
+    list: EndpointExperimentalBotList(raw),
+    create: EndpointExperimentalBotCreate(raw),
+    get: EndpointExperimentalBotGet(raw),
+    update: EndpointExperimentalBotUpdate(raw),
+    remove: EndpointExperimentalBotRemove(raw),
+    prompt: EndpointExperimentalBotPrompt(raw),
+    interrupt: EndpointExperimentalBotInterrupt(raw),
+    reset: EndpointExperimentalBotReset(raw),
+    setPrimary: EndpointExperimentalBotSetPrimary(raw),
+    pending: EndpointExperimentalBotPending(raw),
+    log: EndpointExperimentalBotLog(raw),
   },
   artifacts: {
     providers: EndpointExperimentalArtifactsProviders(raw),

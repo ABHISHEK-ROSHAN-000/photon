@@ -684,7 +684,82 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         stdio: Flag.Boolean("stdio").pipe(Flag.withDefault(false)),
       },
     }),
-    Spec.make("bots", { description: "List and manage bots" }),
+    Spec.make("bots", {
+      description: "List and manage bots",
+      globalFlags: ServerFlags,
+      commands: [
+        Spec.make("list", {
+          description: "List bots",
+          params: {
+            format: Flag.Literals("format", ["table", "json"]).pipe(
+              Flag.withDescription("Output format"),
+              Flag.withDefault("table"),
+            ),
+          },
+        }),
+        Spec.make("new", {
+          description: "Create a new bot",
+          params: {
+            name: Argument.String("name").pipe(Argument.withDescription("Display name for the bot")),
+            description: Flag.String("description").pipe(
+              Flag.withDescription("One-line summary of what the bot is for"),
+              Flag.optional,
+            ),
+            persona: Flag.String("persona").pipe(Flag.withDescription("Persona/system instructions"), Flag.optional),
+            model: Flag.String("model").pipe(
+              Flag.withDescription("Default model as provider/model"),
+              Flag.optional,
+            ),
+            preset: Flag.Literals("preset", ["reader", "standard", "custom"]).pipe(
+              Flag.withDescription("Tool access preset"),
+              Flag.optional,
+            ),
+            primary: Flag.Boolean("primary").pipe(
+              Flag.withDescription("Make this bot the primary bot"),
+              Flag.withDefault(false),
+            ),
+          },
+        }),
+        Spec.make("show", {
+          description: "Show one bot",
+          params: {
+            botID: Argument.String("botID").pipe(Argument.withDescription("Bot ID")),
+          },
+        }),
+        Spec.make("prompt", {
+          description: "Send a message to a bot's conversation",
+          params: {
+            botID: Argument.String("botID").pipe(Argument.withDescription("Bot ID")),
+            text: Argument.String("text").pipe(Argument.withDescription("Message text")),
+          },
+        }),
+        Spec.make("reset", {
+          description: "Archive a bot's conversation and start a fresh one",
+          params: {
+            botID: Argument.String("botID").pipe(Argument.withDescription("Bot ID")),
+          },
+        }),
+        Spec.make("primary", {
+          description: "Show or set the primary bot",
+          params: {
+            botID: Argument.String("botID").pipe(
+              Argument.withDescription("Bot ID to make primary (omit to show the current primary)"),
+              Argument.optional,
+            ),
+          },
+        }),
+        Spec.make("remove", {
+          description: "Delete a bot, its sessions, and its workspace",
+          params: {
+            botID: Argument.String("botID").pipe(Argument.withDescription("Bot ID")),
+            replacement: Flag.String("replacement").pipe(
+              Flag.withDescription("Bot that becomes primary when deleting the primary bot"),
+              Flag.optional,
+            ),
+          },
+        }),
+      ],
+    }),
     Spec.make("connect", { description: "Connect Photon to Google and other services" }),
     Spec.make("vault", { description: "Inspect the Photon vault" }),
     Spec.make("audit", { description: "Read the Photon audit log" }),

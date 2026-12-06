@@ -375,6 +375,12 @@ export type AutomationStatus = "active" | "paused" | "done"
 
 export type AutomationOutcome = "fired" | "late" | "skipped" | "disabled" | "failed" | "expired"
 
+export type BotID = string
+
+export type BotToolPreset = "reader" | "standard" | "custom"
+
+export type BotStatus = "active" | "paused"
+
 export type ArtifactCapability = "static" | "server-code" | "sqlite" | "durable-objects"
 
 export type ArtifactID = string
@@ -2364,6 +2370,17 @@ export type ExperimentalSpaceDeleted = {
   data: { space: SpaceName; key: SpaceKey; revision: SpaceRevision }
 }
 
+export type SessionMessageLocationSwitched1 = {
+  id: SessionMessageID
+  metadata?: { [x: string]: JsonValue }
+  time: { created: number }
+  type: "location-switched"
+  location: LocationRef
+  projectID?: ProjectID
+  subpath?: RelativePath
+  previous?: { location: LocationRef; projectID?: ProjectID; subpath?: RelativePath }
+}
+
 export type SessionToolSuccess = {
   id: EventID
   created: number
@@ -2710,6 +2727,7 @@ export type ConfigEntry =
             hidden?: boolean
             color?: string
             steps?: number
+            tools?: Array<string>
             disabled?: boolean
             permissions?: PermissionRuleset
           }
@@ -2905,6 +2923,24 @@ export type ConfigEntry =
     }
   | { type: "directory"; path: AbsolutePath }
 
+export type BotInfo = {
+  id: BotID
+  name: string
+  avatar?: string
+  description?: string
+  persona?: string
+  model?: ModelRef
+  toolPreset: BotToolPreset
+  tools: Array<string>
+  permissions: PermissionRuleset
+  workspace: AbsolutePath
+  primary: boolean
+  sessionID: SessionID
+  delegationDepth: number
+  status: BotStatus
+  time: { created: number; updated: number }
+}
+
 export type AutomationAction = AutomationActionPrompt | AutomationActionCode | AutomationActionShell
 
 export type UsageLimitsInfo = {
@@ -2945,6 +2981,15 @@ export type SessionInboxItem =
   | { type: "synthetic"; payload: SessionInboxSyntheticPayload1; delivery: SessionInboxDelivery }
   | { type: "compaction"; payload: SessionInboxCompactionPayload; delivery: SessionInboxDelivery }
   | { type: "move"; payload: SessionInboxMovePayload1; delivery: SessionInboxDelivery }
+
+export type SessionInboxMove1 = {
+  id: SessionMessageID
+  sessionID: SessionID
+  time: { created: number }
+  type: "move"
+  payload: SessionInboxMovePayload1
+  delivery: SessionInboxDelivery
+}
 
 export type SessionMessageAssistantTool1 = {
   type: "tool"
@@ -3009,6 +3054,7 @@ export type AgentInfo = {
   hidden: boolean
   color?: AgentColor
   steps?: number
+  tools?: Array<string>
   permissions: PermissionRuleset
 }
 
@@ -3084,6 +3130,8 @@ export type SessionInboxEnqueued = {
   data: { sessionID: SessionID; inboxID: SessionMessageID; item: SessionInboxItem }
 }
 
+export type SessionInboxInfo1 = SessionInboxUser | SessionInboxSynthetic | SessionInboxCompaction | SessionInboxMove1
+
 export type SessionMessageAssistantContentEncoded =
   | SessionMessageAssistantText1
   | SessionMessageAssistantReasoning1
@@ -3099,6 +3147,19 @@ export type SessionMessageInfo =
   | SessionMessageAgentSelected
   | SessionMessageModelSelected
   | SessionMessageLocationSwitched
+  | SessionMessageUser
+  | SessionMessageSynthetic
+  | SessionMessageSystem
+  | SessionMessageSkill
+  | SessionMessageShell
+  | SessionMessageAssistant
+  | SessionMessageCompaction
+  | SessionMessageIdle
+
+export type SessionMessageInfo1 =
+  | SessionMessageAgentSelected
+  | SessionMessageModelSelected
+  | SessionMessageLocationSwitched1
   | SessionMessageUser
   | SessionMessageSynthetic
   | SessionMessageSystem
@@ -3619,6 +3680,10 @@ export type AutomationNotFoundError = {
 }
 export const isAutomationNotFoundError = (value: unknown): value is AutomationNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "AutomationNotFoundError"
+
+export type BotNotFoundError = { readonly _tag: "BotNotFoundError"; readonly botID: string; readonly message: string }
+export const isBotNotFoundError = (value: unknown): value is BotNotFoundError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "BotNotFoundError"
 
 export type ArtifactNotFoundError = {
   readonly _tag: "ArtifactNotFoundError"
@@ -5080,6 +5145,80 @@ export type ExperimentalAutomationRunOutput = { data: AutomationInfo }["data"]
 export type ExperimentalAutomationDeleteInput = { readonly automationID: string }
 
 export type ExperimentalAutomationDeleteOutput = void
+
+export type ExperimentalBotListOutput = { data: Array<BotInfo> }["data"]
+
+export type ExperimentalBotCreateInput = {
+  readonly id?: string | undefined
+  readonly name: string
+  readonly avatar?: string | undefined
+  readonly description?: string | undefined
+  readonly persona?: string | undefined
+  readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | undefined
+  readonly toolPreset?: ("reader" | "standard" | "custom") | undefined
+  readonly tools?: ReadonlyArray<string> | undefined
+  readonly permissions?:
+    | ReadonlyArray<{ readonly action: string; readonly resource: string; readonly effect: "allow" | "deny" | "ask" }>
+    | undefined
+  readonly delegationDepth?: number | undefined
+  readonly primary?: boolean | undefined
+}
+
+export type ExperimentalBotCreateOutput = { data: BotInfo }["data"]
+
+export type ExperimentalBotGetInput = { readonly botID: string }
+
+export type ExperimentalBotGetOutput = { data: BotInfo }["data"]
+
+export type ExperimentalBotUpdateInput = {
+  readonly botID: string
+  readonly name?: string | undefined
+  readonly avatar?: string | undefined
+  readonly description?: string | undefined
+  readonly persona?: string | undefined
+  readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | undefined
+  readonly toolPreset?: ("reader" | "standard" | "custom") | undefined
+  readonly tools?: ReadonlyArray<string> | undefined
+  readonly permissions?:
+    | ReadonlyArray<{ readonly action: string; readonly resource: string; readonly effect: "allow" | "deny" | "ask" }>
+    | undefined
+  readonly delegationDepth?: number | undefined
+  readonly status?: ("active" | "paused") | undefined
+}
+
+export type ExperimentalBotUpdateOutput = { data: BotInfo }["data"]
+
+export type ExperimentalBotRemoveInput = { readonly botID: string; readonly replacementID?: string | undefined }
+
+export type ExperimentalBotRemoveOutput = void
+
+export type ExperimentalBotPromptInput = {
+  readonly botID: string
+  readonly id?: string | undefined
+  readonly text: string
+}
+
+export type ExperimentalBotPromptOutput = { data: SessionInboxInfo1 }["data"]
+
+export type ExperimentalBotInterruptInput = { readonly botID: string }
+
+export type ExperimentalBotInterruptOutput = { data: { interrupted: boolean } }["data"]
+
+export type ExperimentalBotResetInput = { readonly botID: string }
+
+export type ExperimentalBotResetOutput = { data: BotInfo }["data"]
+
+export type ExperimentalBotSetPrimaryInput = { readonly botID: string }
+
+export type ExperimentalBotSetPrimaryOutput = { data: BotInfo }["data"]
+
+export type ExperimentalBotPendingInput = { readonly botID: string }
+
+export type ExperimentalBotPendingOutput = { data: Array<SessionInboxInfo1> }["data"]
+
+export type ExperimentalBotLogInput = { readonly botID: string }
+
+export type ExperimentalBotLogOutput = { data: Array<SessionMessageInfo1> }["data"]
 
 export type ExperimentalArtifactsProvidersInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

@@ -21,6 +21,9 @@ export class Info extends Schema.Class<Info>("Config.Agent")({
     optional,
   ),
   steps: PositiveInt.pipe(optional),
+  tools: Schema.Array(Schema.String).pipe(optional).annotate({
+    description: "Tool allowlist by effective tool name. When set, only these tools are materialized for the agent.",
+  }),
   disabled: Schema.Boolean.pipe(optional),
   permissions: Permission.Ruleset.pipe(optional),
 }) {}

@@ -40,6 +40,12 @@ export const Info = Schema.Struct({
   hidden: Schema.Boolean,
   color: Color.pipe(optional),
   steps: PositiveInt.pipe(optional),
+  /**
+   * Tool allowlist by effective tool name. When set, only these tools are materialized into the
+   * agent's snapshot: advertisement and execution are both limited to the list. Absent means every
+   * tool the permission policy allows.
+   */
+  tools: Schema.Array(Schema.String).pipe(optional),
   permissions: Permission.Ruleset,
 })
   .annotate({ identifier: "Agent.Info" })

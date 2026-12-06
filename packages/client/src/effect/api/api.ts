@@ -39,6 +39,7 @@ import type { OpenCodeEvent } from "@opencode/protocol/groups/event"
 import type { Pty } from "@opencode/schema/pty"
 import type { BlobStore } from "@opencode/schema/blob-store"
 import type { Automation } from "@opencode/schema/automation"
+import type { Bot } from "@opencode/schema/bot"
 import type { Artifact } from "@opencode/schema/artifact"
 import type { Job } from "@opencode/schema/job"
 import type { Push } from "@opencode/schema/push"
@@ -2562,6 +2563,97 @@ export type ExperimentalAutomationDeleteOperation<E = never> = (
   input: ExperimentalAutomationDeleteInput,
 ) => Effect.Effect<ExperimentalAutomationDeleteOutput, E>
 
+export type ExperimentalBotListOutput = ReadonlyArray<Bot.Info>
+export type ExperimentalBotListOperation<E = never> = () => Effect.Effect<ExperimentalBotListOutput, E>
+
+export type ExperimentalBotCreateInput = {
+  readonly id?: Bot.ID | undefined
+  readonly name: string
+  readonly avatar?: string | undefined
+  readonly description?: string | undefined
+  readonly persona?: string | undefined
+  readonly model?: Model.Ref | undefined
+  readonly toolPreset?: Bot.ToolPreset | undefined
+  readonly tools?: ReadonlyArray<string> | undefined
+  readonly permissions?: Permission.Ruleset | undefined
+  readonly delegationDepth?: number | undefined
+  readonly primary?: boolean | undefined
+}
+export type ExperimentalBotCreateOutput = Bot.Info
+export type ExperimentalBotCreateOperation<E = never> = (
+  input: ExperimentalBotCreateInput,
+) => Effect.Effect<ExperimentalBotCreateOutput, E>
+
+export type ExperimentalBotGetInput = { readonly botID: Bot.ID }
+export type ExperimentalBotGetOutput = Bot.Info
+export type ExperimentalBotGetOperation<E = never> = (
+  input: ExperimentalBotGetInput,
+) => Effect.Effect<ExperimentalBotGetOutput, E>
+
+export type ExperimentalBotUpdateInput = {
+  readonly botID: Bot.ID
+  readonly name?: string | undefined
+  readonly avatar?: string | undefined
+  readonly description?: string | undefined
+  readonly persona?: string | undefined
+  readonly model?: Model.Ref | undefined
+  readonly toolPreset?: Bot.ToolPreset | undefined
+  readonly tools?: ReadonlyArray<string> | undefined
+  readonly permissions?: Permission.Ruleset | undefined
+  readonly delegationDepth?: number | undefined
+  readonly status?: Bot.Status | undefined
+}
+export type ExperimentalBotUpdateOutput = Bot.Info
+export type ExperimentalBotUpdateOperation<E = never> = (
+  input: ExperimentalBotUpdateInput,
+) => Effect.Effect<ExperimentalBotUpdateOutput, E>
+
+export type ExperimentalBotRemoveInput = { readonly botID: Bot.ID; readonly replacementID?: Bot.ID | undefined }
+export type ExperimentalBotRemoveOutput = void
+export type ExperimentalBotRemoveOperation<E = never> = (
+  input: ExperimentalBotRemoveInput,
+) => Effect.Effect<ExperimentalBotRemoveOutput, E>
+
+export type ExperimentalBotPromptInput = {
+  readonly botID: Bot.ID
+  readonly id?: SessionMessage.ID | undefined
+  readonly text: string
+}
+export type ExperimentalBotPromptOutput = SessionInbox.Info
+export type ExperimentalBotPromptOperation<E = never> = (
+  input: ExperimentalBotPromptInput,
+) => Effect.Effect<ExperimentalBotPromptOutput, E>
+
+export type ExperimentalBotInterruptInput = { readonly botID: Bot.ID }
+export type ExperimentalBotInterruptOutput = { readonly interrupted: boolean }
+export type ExperimentalBotInterruptOperation<E = never> = (
+  input: ExperimentalBotInterruptInput,
+) => Effect.Effect<ExperimentalBotInterruptOutput, E>
+
+export type ExperimentalBotResetInput = { readonly botID: Bot.ID }
+export type ExperimentalBotResetOutput = Bot.Info
+export type ExperimentalBotResetOperation<E = never> = (
+  input: ExperimentalBotResetInput,
+) => Effect.Effect<ExperimentalBotResetOutput, E>
+
+export type ExperimentalBotSetPrimaryInput = { readonly botID: Bot.ID }
+export type ExperimentalBotSetPrimaryOutput = Bot.Info
+export type ExperimentalBotSetPrimaryOperation<E = never> = (
+  input: ExperimentalBotSetPrimaryInput,
+) => Effect.Effect<ExperimentalBotSetPrimaryOutput, E>
+
+export type ExperimentalBotPendingInput = { readonly botID: Bot.ID }
+export type ExperimentalBotPendingOutput = ReadonlyArray<SessionInbox.Info>
+export type ExperimentalBotPendingOperation<E = never> = (
+  input: ExperimentalBotPendingInput,
+) => Effect.Effect<ExperimentalBotPendingOutput, E>
+
+export type ExperimentalBotLogInput = { readonly botID: Bot.ID }
+export type ExperimentalBotLogOutput = ReadonlyArray<SessionMessage.Info>
+export type ExperimentalBotLogOperation<E = never> = (
+  input: ExperimentalBotLogInput,
+) => Effect.Effect<ExperimentalBotLogOutput, E>
+
 export type ExperimentalArtifactsProvidersInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -2891,6 +2983,19 @@ export interface ExperimentalApi<E = never> {
     readonly resume: ExperimentalAutomationResumeOperation<E>
     readonly run: ExperimentalAutomationRunOperation<E>
     readonly delete: ExperimentalAutomationDeleteOperation<E>
+  }
+  readonly bot: {
+    readonly list: ExperimentalBotListOperation<E>
+    readonly create: ExperimentalBotCreateOperation<E>
+    readonly get: ExperimentalBotGetOperation<E>
+    readonly update: ExperimentalBotUpdateOperation<E>
+    readonly remove: ExperimentalBotRemoveOperation<E>
+    readonly prompt: ExperimentalBotPromptOperation<E>
+    readonly interrupt: ExperimentalBotInterruptOperation<E>
+    readonly reset: ExperimentalBotResetOperation<E>
+    readonly setPrimary: ExperimentalBotSetPrimaryOperation<E>
+    readonly pending: ExperimentalBotPendingOperation<E>
+    readonly log: ExperimentalBotLogOperation<E>
   }
   readonly artifacts: {
     readonly providers: ExperimentalArtifactsProvidersOperation<E>

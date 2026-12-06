@@ -91,6 +91,8 @@ type Data = {
 export interface Policy {
   readonly hidden?: ReadonlySet<string>
   readonly direct?: ReadonlySet<string>
+  /** When set, only these effective tool names are materialized. The synthetic Code Mode `execute` tool needs its own entry. */
+  readonly allow?: ReadonlySet<string>
 }
 
 export interface SnapshotOptions {
@@ -639,12 +641,17 @@ const layer = Layer.effect(
           }
           const hidden = options?.tools?.hidden
           const keepDirect = options?.tools?.direct
+          const allow = options?.tools?.allow
+          // An allowlist gates Code Mode itself: without an `execute` entry the synthetic tool stays
+          // hidden and its would-be entries are exposed directly instead.
+          const codemodeOn = codeModeEnabled && (!allow || allow.has("execute"))
           const direct = new Map<string, Tool.Info>()
           const codemodeEntries: Array<[string, Tool.Info]> = []
           for (const [name, tool] of data.tools) {
+            if (allow && !allow.has(name)) continue
             if (hidden?.has(name)) continue
             if (PermissionPolicy.isActionDenied(policy, tool.options?.permission ?? name)) continue
-            if (codeModeEnabled && defaultCodeMode(tool) && !keepDirect?.has(name)) {
+            if (codemodeOn && defaultCodeMode(tool) && !keepDirect?.has(name)) {
               codemodeEntries.push([name, tool])
               continue
             }
@@ -652,7 +659,7 @@ const layer = Layer.effect(
           }
           // Every tool this request offers, directly or inside Code Mode, which a call's `tool.call` may reach.
           const reachable = new Map([...direct, ...codemodeEntries])
-          const codemode = !codeModeEnabled
+          const codemode = !codemodeOn
             ? undefined
             : (() => {
                 const key = `${mode.full ? "1" : "0"}\0${codemodeEntries.map(([name]) => name).join("\0")}`
