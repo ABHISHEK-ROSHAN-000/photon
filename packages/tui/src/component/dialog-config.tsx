@@ -395,6 +395,12 @@ export function settingID(setting: Setting) {
   return setting.path.join(".")
 }
 
+function themeLabel(value: string) {
+  if (value === "opencode") return "Photon"
+  if (value === "opencode-classic") return "Photon Classic"
+  return value
+}
+
 export function DialogConfig(props: { current?: string }) {
   const config = useConfig()
   const newDesigns = useNewDesigns()
@@ -423,6 +429,7 @@ export function DialogConfig(props: { current?: string }) {
       : setting.values
   const display = (setting: Setting) => {
     const current = value(setting)
+    if (setting.path.join(".") === "theme.name") return themeLabel(String(current))
     if (setting.format) return setting.format(current)
     const index = setting.values?.indexOf(current)
     return index === undefined || index < 0 ? String(current) : (setting.labels?.[index] ?? String(current))

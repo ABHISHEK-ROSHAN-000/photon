@@ -114,6 +114,7 @@ const Handlers = Runtime.handlers(Commands, {
     set: () => import("./commands/handlers/service/set"),
     unset: () => import("./commands/handlers/service/unset"),
   },
+  start: () => import("./commands/handlers/start"),
   serve: () => import("./commands/handlers/serve"),
   bots: () => import("./commands/handlers/photon-stub"),
   connect: () => import("./commands/handlers/photon-stub"),

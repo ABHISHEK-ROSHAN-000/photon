@@ -43,3 +43,32 @@ must survive future imports so the product boundary stays intact.
 - This repository has its own initial commit and no upstream git history,
   tags, or remote.
 - Do not upload `docs/PHOTON_PLAN.md`.
+
+## Deferred Phase 0 items
+
+- Desktop icon assets are still the imported originals. Regenerate them later;
+  app identity, titles, metainfo, and protocols already use Photon.
+- Built-in theme IDs remain `opencode` and `opencode-classic` for configuration
+  compatibility. The TUI theme list and settings display them as Photon and
+  Photon Classic; a migration to new IDs needs an alias design first.
+- The bundled desktop CLI resource name remains `opencode-cli` internally.
+  The installed command is `photon`.
+
+## Phase 0 verification (2026-12-06)
+
+- `bun run check` passes (lint + typecheck across all packages).
+- `bun script/lint-changed.ts <base>` passes for the GUI packages in scope.
+- CLI package tests pass in full (479 pass, 21 skip).
+- UI package tests pass in full (696 pass).
+- TUI package tests: 1786 pass, 17 skip, 4 fail. The 4 failures are in
+  `test/plugin-source.test.ts` (missing-package reload watching and Node ESM
+  graph reload). They reproduce identically on the pushed Phase 0 commit in
+  this Windows + Node 24.15 environment and are pre-existing here, not a
+  Phase 0 regression.
+- Isolated daemon verified with a temporary `PHOTON_HOME`: `photon start`
+  binds the configured port (27182 family), `photon service status` reports
+  it, `/api/info` returns 200 with `photon` Basic auth, and `photon config set
+  port` / `config get port` round-trips. Only loopback connections were open.
+- TUI verified standalone against an isolated `PHOTON_HOME`.
+- Desktop verified via `bun run dev:desktop` against an isolated user-data
+  dir: window became visible and the background service became ready.

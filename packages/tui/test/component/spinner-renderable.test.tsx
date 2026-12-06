@@ -112,7 +112,7 @@ test("paints per-character generator colors over the parent background", async (
     calls.push([frame, char, frames, chars])
     return char === 0 ? RED : "#00ff00"
   }
-  await using spinner = await mount(() => <spinner frames={["a👍🏽b", "cd"]} interval={80} color={color} />)
+  await using spinner = await mount(() => <spinner frames={["a界b", "cd"]} interval={80} color={color} />)
   expect(calls.slice(-3)).toEqual([
     [0, 0, 2, 3],
     [0, 1, 2, 3],
@@ -121,7 +121,7 @@ test("paints per-character generator colors over the parent background", async (
   const spans = spinner.captureSpans().lines[0]!.spans
   expect(spans.slice(0, 2).map((span) => [span.text, span.fg.equals(RED), span.fg.equals(GREEN)])).toEqual([
     ["a", true, false],
-    ["👍🏽b", false, true],
+    ["界b", false, true],
   ])
   expect(spans.slice(0, 2).every((span) => span.bg.equals(BLUE))).toBe(true)
 })

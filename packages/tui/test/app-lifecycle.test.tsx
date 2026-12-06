@@ -256,7 +256,7 @@ test("SIGHUP clears title and disposes scoped resources once", async () => {
   })
   const setTitle = setup.renderer.setTerminalTitle.bind(setup.renderer)
   setup.renderer.setTerminalTitle = (title) => {
-    if (title === "OpenCode") started()
+    if (title === "Photon") started()
     setTitle(title)
   }
   const listeners = new Set(process.listeners("SIGHUP"))
@@ -304,8 +304,8 @@ test("session lifecycle updates the terminal title and prints the epilogue after
   })
   const setTitle = setup.renderer.setTerminalTitle.bind(setup.renderer)
   setup.renderer.setTerminalTitle = (title) => {
-    if (title === "OC | Demo session") initialTitle()
-    if (title === "OC | Renamed session") renamedTitle()
+    if (title === "Photon | Demo session") initialTitle()
+    if (title === "Photon | Renamed session") renamedTitle()
     setTitle(title)
   }
   const events = createEventStream()
@@ -369,7 +369,7 @@ test("session lifecycle updates the terminal title and prints the epilogue after
     await task
 
     expect(stdout).toContain("Renamed session")
-    expect(stdout).toContain("opencode -s dummy")
+    expect(stdout).toContain("photon -s dummy")
     expect(promptRequests).toBe(0)
   } finally {
     process.stdout.write = originalWrite
@@ -387,7 +387,7 @@ test("session title generated while an untitled session is loading remains visib
   const generatedTitle = Promise.withResolvers<void>()
   setup.renderer.setTerminalTitle = (title) => {
     titles.push(title)
-    if (title === "OC | Generated title") generatedTitle.resolve()
+    if (title === "Photon | Generated title") generatedTitle.resolve()
     setTitle(title)
   }
   const sessionRequested = Promise.withResolvers<void>()
@@ -455,7 +455,7 @@ test("session title generated while an untitled session is loading remains visib
     ])
     await Bun.sleep(20)
 
-    const generated = titles.lastIndexOf("OC | Generated title")
+    const generated = titles.lastIndexOf("Photon | Generated title")
     expect(generated).toBeGreaterThan(-1)
     expect(titles.slice(generated + 1)).not.toContain("OpenCode")
     setup.renderer.destroy()
@@ -1822,7 +1822,7 @@ test("server plugin failures share one notice and use source names before an ID 
   expect(setup.captureCharFrame()).toContain("Open plugins")
 })
 
-test("free usage limit offers OpenCode Go once per 24h, transitions Subscribe to Connect Go, and restores focus", async () => {
+test("free usage limit offers Photon Go once per 24h, transitions Subscribe to Connect Go, and restores focus", async () => {
   await using state = await tmpdir()
   const baseNow = 1_700_000_000_000
   let currentNow = baseNow
@@ -1890,8 +1890,8 @@ test("free usage limit offers OpenCode Go once per 24h, transitions Subscribe to
         return json({
           location,
           data: [
-            { id: "opencode", name: "OpenCode Zen" },
-            ...(authorized ? [{ id: "opencode-go", integrationID: "opencode", name: "OpenCode Go" }] : []),
+            { id: "opencode", name: "Photon Zen" },
+            ...(authorized ? [{ id: "opencode-go", integrationID: "opencode", name: "Photon Go" }] : []),
           ],
         })
       if (url.pathname === "/api/model")
@@ -1905,12 +1905,12 @@ test("free usage limit offers OpenCode Go once per 24h, transitions Subscribe to
           data: [
             {
               id: "opencode",
-              name: "OpenCode Console",
+              name: "Photon Console",
               methods: [
                 {
                   id: "device",
                   type: "oauth",
-                  label: "OpenCode Console account",
+                  label: "Photon Console account",
                   form: [
                     {
                       key: "server",
@@ -1929,7 +1929,7 @@ test("free usage limit offers OpenCode Go once per 24h, transitions Subscribe to
             },
             {
               id: "opencode-go",
-              name: "OpenCode Go",
+              name: "Photon Go",
               methods: [{ type: "key", label: "Enter Go API key" }],
               connections: [],
             },
@@ -2013,13 +2013,13 @@ test("free usage limit offers OpenCode Go once per 24h, transitions Subscribe to
   using openSpy = spyOn(Open, "openUrl").mockResolvedValue(undefined as never)
   await setup.waitForFrame((frame) => frame.includes("Free limit reached"))
   const upsell = setup.captureCharFrame()
-  expect(upsell).toContain("OpenCode Go gives you reliable access")
+  expect(upsell).toContain("Photon Go gives you reliable access")
   expect(upsell).toContain("▀▀▀▀ ▀▀▀▀")
-  expect(upsell).toContain("opencode.ai/go")
+  expect(upsell).toContain("github.com/ABHISHEK-ROSHAN-000/photon")
   expect(upsell).toContain("don't show again")
   expect(upsell).toContain("dismiss")
   expect(upsell).toContain("subscribe")
-  expect(upsell).not.toContain("Connect OpenCode Go")
+  expect(upsell).not.toContain("Connect Photon Go")
   expect(upsell).not.toContain("Session failed")
   // Dismiss closes the modal, leaves the muted notice, and restores focus to the composer.
   setup.mockInput.pressArrow("left")
@@ -2027,7 +2027,7 @@ test("free usage limit offers OpenCode Go once per 24h, transitions Subscribe to
   await setup.waitForFrame((frame) => !frame.includes("Free limit reached"))
   const frame = setup.captureCharFrame()
   expect(frame).toContain("You've used today's free messages. They reset at")
-  expect(frame).toContain("Upgrade to OpenCode Go → /connect · Switch model → /models")
+  expect(frame).toContain("Upgrade to Photon Go → /connect · Switch model → /models")
   expect(frame).not.toContain("Error:")
   expect(frame).not.toContain("Session failed")
   // The delivered prompt (not the queued one) shows once in the transcript and once more back in the composer.
@@ -2080,7 +2080,7 @@ test("free usage limit offers OpenCode Go once per 24h, transitions Subscribe to
       frame.split("You've used today's free messages").length === 3 && frame.split("Queued follow-up").length === 3,
   )
   expect(setup.captureCharFrame()).not.toContain("Free limit reached")
-  expect(setup.captureCharFrame()).not.toContain("Connect OpenCode Go")
+  expect(setup.captureCharFrame()).not.toContain("Connect Photon Go")
 
   // Exactly at 24h (86_400_000 ms) with an empty composer: reopens Free limit reached, and Subscribe starts OpenCode device OAuth directly, selects Go, and resends the saved prompt.
   currentNow = baseNow + 86_400_000
@@ -2103,12 +2103,12 @@ test("free usage limit offers OpenCode Go once per 24h, transitions Subscribe to
   await setup.waitForFrame((frame) => frame.includes("Free limit reached"))
   setup.mockInput.pressEnter()
   await setup.waitForFrame((frame) => frame.includes("GOGO-1234"))
-  expect(openSpy).toHaveBeenCalledWith("https://opencode.ai/go")
+  expect(openSpy).toHaveBeenCalledWith("https://github.com/ABHISHEK-ROSHAN-000/photon")
   expect(oauthRequests).toEqual([
     { methodID: "device", answer: { server: "https://opencode.ai/console" } },
   ])
   const connectFrame = setup.captureCharFrame()
-  expect(connectFrame).toContain("OpenCode Console account")
+  expect(connectFrame).toContain("Photon Console account")
   expect(connectFrame).not.toContain("Enter Go API key")
   expect(connectFrame).not.toContain("API key (service account)")
   releaseOAuth()
@@ -2196,8 +2196,8 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
         return json({
           location,
           data: [
-            { id: "opencode", name: "OpenCode Zen" },
-            ...(goEntitled ? [{ id: "opencode-go", integrationID: "opencode", name: "OpenCode Go" }] : []),
+            { id: "opencode", name: "Photon Zen" },
+            ...(goEntitled ? [{ id: "opencode-go", integrationID: "opencode", name: "Photon Go" }] : []),
           ],
         })
       if (url.pathname === "/api/model") {
@@ -2213,9 +2213,9 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
           data: [
             {
               id: "opencode",
-              name: "OpenCode Console",
+              name: "Photon Console",
               methods: [
-                { id: "device", type: "oauth", label: "OpenCode Console account" },
+                { id: "device", type: "oauth", label: "Photon Console account" },
                 { type: "key", label: "API key (service account)" },
               ],
               connections: connected
@@ -2299,7 +2299,7 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
   })
   await setup.waitForFrame((frame) => frame.includes("Free limit reached"))
   setup.mockInput.pressEnter()
-  expect(openSpy).toHaveBeenCalledWith("https://opencode.ai/go")
+  expect(openSpy).toHaveBeenCalledWith("https://github.com/ABHISHEK-ROSHAN-000/photon")
   await setup.waitForFrame((frame) => frame.includes("Connect an integration"))
   releaseCatalog()
   await setup.waitForFrame((frame) => frame.includes("Waiting for authorization…"))
@@ -2510,7 +2510,7 @@ test("free usage limit Subscribe handles mid-auth/mid-sync Escape, sync failure,
       if (url.pathname === "/api/integration")
         return json({
           location: { directory, project: { id: "proj_test", directory, canonical: directory } },
-          data: [{ id: "opencode-go", name: "OpenCode Go", methods: [{ type: "key" }], connections: [] }],
+          data: [{ id: "opencode-go", name: "Photon Go", methods: [{ type: "key" }], connections: [] }],
         })
       if (url.pathname === `/api/session/${session.id}/message`)
         return json({
@@ -2574,8 +2574,8 @@ test("free usage limit claims suppression atomically across two TUI instances an
         data: [
           {
             id: "opencode-go",
-            name: "OpenCode Go",
-            methods: [{ id: "device", type: "oauth", label: "Sign in with your OpenCode account" }, { type: "key" }],
+            name: "Photon Go",
+            methods: [{ id: "device", type: "oauth", label: "Sign in with your Photon account" }, { type: "key" }],
             connections: [],
           },
         ],
@@ -2663,7 +2663,7 @@ test("free usage limit claims suppression atomically across two TUI instances an
   expect(frame).toContain("Draft in progress")
   expect(frame.split("Refactor the parser").length).toBe(2)
   expect(frame).not.toContain("Free limit reached")
-  expect(frame).not.toContain("Connect OpenCode Go")
+  expect(frame).not.toContain("Connect Photon Go")
 })
 
 test("Go usage limit restores the prompt and explains the limit with its reset time instead of an error", async () => {
@@ -2679,7 +2679,7 @@ test("Go usage limit restores the prompt and explains the limit with its reset t
   }
   const error = {
     type: "provider.go-limit",
-    message: "OpenCode Go 5 hour usage limit reached.",
+    message: "Photon Go 5 hour usage limit reached.",
     status: 429,
     response: {
       body: JSON.stringify({
@@ -2729,13 +2729,13 @@ test("Go usage limit restores the prompt and explains the limit with its reset t
   })
   await setup.waitForFrame(
     (frame) =>
-      frame.includes("OpenCode Go 5 hour usage limit reached") &&
+      frame.includes("Photon Go 5 hour usage limit reached") &&
       frame.includes("Resets ") &&
       frame.split("Refactor the parser").length === 3,
   )
   const frame = setup.captureCharFrame()
   expect(frame).toContain("Switch to a free model with")
-  expect(frame).toContain("https://opencode.ai/console/wrk_go_limit/go")
+  expect(frame).toContain("https://github.com/ABHISHEK-ROSHAN-000/photon")
   expect(frame).not.toContain("Error:")
   expect(frame).not.toContain("Free limit reached")
 })

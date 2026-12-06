@@ -666,6 +666,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         ),
       },
     }),
+    Spec.make("start", { description: "Start the background server" }),
     Spec.make("serve", {
       description: "Start the v2 API and web server",
       params: {
