@@ -108,6 +108,9 @@ export const make = Effect.fn("Session.make")(function* () {
     input: { agent: Agent.ID },
   ) {
     const session = yield* get(sessionID)
+    // Photon bot sessions (metadata.botID) always run the bot agent: switching would
+    // escape the bot's persona and tool allowlist (e.g. a reader bot becoming Build).
+    if (typeof session.metadata?.botID === "string") return
     // Without a stored agent the Session runs as its Location's default, which its last step records.
     const current =
       session.agent ?? (yield* store.lastAssistantAfter({ sessionID }).pipe(Effect.orElseSucceed(() => undefined)))?.agent

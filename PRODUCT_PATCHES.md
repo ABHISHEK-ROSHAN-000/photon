@@ -101,6 +101,16 @@ must survive future imports so the product boundary stays intact.
 - `Bot.roster` (bot list endpoint now returns roster entries) and
   `Bot.history` (`GET /api/experimental/bot/:botID/history`) back the UI.
 
+- Bot conversations have a single agent. The engine's built-in Build/Plan
+  primary agents are inherited plumbing and are not offered in bot sessions:
+  the desktop hides the agent picker and filters the agent list to `bot`,
+  `Session.switchAgent` ignores switches for sessions with `metadata.botID`,
+  and the runner's context select pins bot sessions to the `bot` agent — so a
+  reader bot cannot escape its tool allowlist by switching agents. The
+  generated workspace agent config now also sets the agent display `name` to
+  the bot's name (`Config.Agent` gained an optional `name`, applied by the
+  config agent plugin). Build/Plan remain available in non-bot locations.
+
 Verification (2026-12-06): `bun run check` passes (37 tasks);
 `bun run lint:changed HEAD` clean for GUI files; core `bot.test.ts` (7 pass,
 incl. roster preview + history), server `bot.test.ts`, protocol

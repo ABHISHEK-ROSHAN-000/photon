@@ -177,6 +177,7 @@ const layer = Layer.effect(
       yield* fs.writeFileString(path.join(fields.workspace, "AGENTS.md"), agentsMd)
       const tools = effectiveTools(fields.toolPreset, fields.tools)
       const agent: Record<string, unknown> = {
+        name: fields.name,
         description: fields.description ?? fields.name,
         mode: "primary",
         ...(fields.persona === undefined ? {} : { system: fields.persona }),

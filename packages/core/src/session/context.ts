@@ -166,7 +166,10 @@ const layer = Layer.effect(
         return yield* Effect.interrupt
 
       yield* mcpTools.flush
-      const agent = yield* agents.select(session.agent)
+      // Photon bot sessions always run as the bot agent, whatever was last selected.
+      const agent = yield* agents.select(
+        typeof session.metadata?.botID === "string" ? Agent.ID.make("bot") : session.agent,
+      )
       if (!agent.info) return yield* new AgentNotFoundError({ sessionID: session.id, agent: session.agent ?? agent.id })
       // Session permissions narrow discovery the same way they narrow the tool snapshot.
       const policy = Permission.Policy.fromRules(agent.info.permissions, session.permissions ?? [])

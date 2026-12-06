@@ -322,9 +322,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
     const id = createMemo(() => params.id || undefined)
 
+    // Photon bot conversations have a single agent — the bot itself. The engine's
+    // Build/Plan agents are not offered, and the picker is hidden (see agentsVisible).
+    const botSession = createMemo(() => {
+      const session = id()
+      const info = session ? data.session.get(session) : undefined
+
+      return info?.metadata?.botID !== undefined
+    })
+
     const list = createMemo(() =>
-      normalizeAgentList(data.location.agent.list({ directory: sdk().directory }) ?? []).filter(
-        (item) => item.mode !== "subagent" && !item.hidden,
+      normalizeAgentList(data.location.agent.list({ directory: sdk().directory }) ?? []).filter((item) =>
+        botSession() ? item.name === "bot" : item.mode !== "subagent" && !item.hidden,
       ),
     )
 
@@ -341,7 +350,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       )
     })
 
-    const agentsVisible = createMemo(() => settings.visibility.customAgents() || hasCustomAgent(list()))
+    const agentsVisible = createMemo(
+      () => !botSession() && (settings.visibility.customAgents() || hasCustomAgent(list())),
+    )
+
     const connected = createMemo(() => new Set(providers.connected().map((item) => item.id)))
 
     // The location object is rebuilt whenever its info loads, so key on the folder: reopening the same workspace
@@ -438,6 +450,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         const item = pickAgent(name)
 
         if (!item) return
+
+        if (botSession() && item.name !== "bot") return
 
         batch(() => {
           const previous = snapshot()

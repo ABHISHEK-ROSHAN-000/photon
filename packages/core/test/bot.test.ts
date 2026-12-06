@@ -170,7 +170,8 @@ describe("Bot service", () => {
 
       const agents = JSON.parse(
         yield* Effect.promise(() => fs.readFile(`${bot.workspace}/opencode.json`, "utf8")),
-      ) as { agents: Record<string, { system?: string; tools?: string[] }> }
+      ) as { agents: Record<string, { name?: string; system?: string; tools?: string[] }> }
+      expect(agents.agents.bot.name).toBe("Chief")
       expect(agents.agents.bot.system).toBe("You lead.")
       expect(agents.agents.bot.tools).toBeUndefined()
       const instructions = yield* Effect.promise(() => fs.readFile(`${bot.workspace}/AGENTS.md`, "utf8"))
@@ -208,6 +209,25 @@ describe("Bot service", () => {
 
       yield* bots.prompt(bot.id, { text: "Fresh start" })
       expect(yield* bots.pending(bot.id)).toHaveLength(1)
+    }),
+  )
+
+  it.effect("switchAgent cannot move a bot session off the bot agent", () =>
+    Effect.gen(function* () {
+      const bots = yield* setup()
+      const sessions = yield* Session.Service
+      const bot = yield* bots.create({ name: "Pinned", toolPreset: "reader" })
+      expect((yield* sessions.get(bot.sessionID)).agent).toBe(Agent.ID.make("bot"))
+
+      yield* sessions.switchAgent({ sessionID: bot.sessionID, agent: Agent.ID.make("build") })
+      expect((yield* sessions.get(bot.sessionID)).agent).toBe(Agent.ID.make("bot"))
+
+      const plain = yield* sessions.create({
+        location: Location.Ref.make({ directory: AbsolutePath.make(bot.workspace) }),
+        agent: Agent.ID.make("plan"),
+      })
+      yield* sessions.switchAgent({ sessionID: plain.id, agent: Agent.ID.make("build") })
+      expect((yield* sessions.get(plain.id)).agent).toBe(Agent.ID.make("build"))
     }),
   )
 
