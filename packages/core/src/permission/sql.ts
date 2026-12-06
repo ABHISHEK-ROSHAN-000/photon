@@ -12,9 +12,19 @@ export const PermissionTable = sqliteTable(
       .$type<Project.ID>()
       .notNull()
       .references(() => ProjectTable.id, { onDelete: "cascade" }),
+    // Owning bot ("bot_…"), or "" for project-wide legacy rows. A sentinel rather than
+    // NULL so the unique index below dedupes legacy rows too (SQLite treats NULLs as distinct).
+    bot_id: text().notNull().default(""),
     action: text().notNull(),
     resource: text().notNull(),
     ...Timestamps,
   },
-  (table) => [uniqueIndex("permission_project_action_resource_idx").on(table.project_id, table.action, table.resource)],
+  (table) => [
+    uniqueIndex("permission_project_bot_action_resource_idx").on(
+      table.project_id,
+      table.bot_id,
+      table.action,
+      table.resource,
+    ),
+  ],
 )

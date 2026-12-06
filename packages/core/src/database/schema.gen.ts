@@ -166,6 +166,7 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         CREATE TABLE \`permission\` (
           \`id\` text PRIMARY KEY,
           \`project_id\` text NOT NULL,
+          \`bot_id\` text DEFAULT '' NOT NULL,
           \`action\` text NOT NULL,
           \`resource\` text NOT NULL,
           \`time_created\` integer NOT NULL,
@@ -344,6 +345,18 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`vault_entry\` (
+          \`id\` text PRIMARY KEY,
+          \`label\` text NOT NULL,
+          \`provider\` text NOT NULL,
+          \`ciphertext\` text NOT NULL,
+          \`nonce\` text NOT NULL,
+          \`key_version\` integer DEFAULT 0 NOT NULL,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`workspace\` (
           \`id\` text PRIMARY KEY,
           \`provider\` text NOT NULL,
@@ -378,7 +391,7 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
       yield* tx.run(`CREATE INDEX \`job_id_idx\` ON \`job\` (\`id\`);`)
       yield* tx.run(`CREATE UNIQUE INDEX \`machine_key_idx\` ON \`machine\` (\`key\`);`)
       yield* tx.run(
-        `CREATE UNIQUE INDEX \`permission_project_action_resource_idx\` ON \`permission\` (\`project_id\`,\`action\`,\`resource\`);`,
+        `CREATE UNIQUE INDEX \`permission_project_bot_action_resource_idx\` ON \`permission\` (\`project_id\`,\`bot_id\`,\`action\`,\`resource\`);`,
       )
       yield* tx.run(`CREATE INDEX \`blob_ref_hash_idx\` ON \`blob_ref\` (\`hash\`);`)
       yield* tx.run(`CREATE INDEX \`blob_ref_session_seq_idx\` ON \`blob_ref\` (\`session_id\`,\`seq\`);`)

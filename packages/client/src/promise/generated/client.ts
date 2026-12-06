@@ -299,6 +299,11 @@ import type {
   ExperimentalBotLogOutput,
   ExperimentalBotHistoryInput,
   ExperimentalBotHistoryOutput,
+  ExperimentalVaultListOutput,
+  ExperimentalVaultPutInput,
+  ExperimentalVaultPutOutput,
+  ExperimentalVaultRemoveInput,
+  ExperimentalVaultRemoveOutput,
   ExperimentalArtifactsProvidersInput,
   ExperimentalArtifactsProvidersOutput,
   ExperimentalArtifactsListInput,
@@ -1982,6 +1987,42 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ).then((value) => value.data),
+      },
+      vault: {
+        list: (requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalVaultListOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/vault`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        put: (input: ExperimentalVaultPutInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalVaultPutOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/vault`,
+              body: { id: input["id"], label: input["label"], provider: input["provider"], value: input["value"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        remove: (input: ExperimentalVaultRemoveInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalVaultRemoveOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/vault/${encodeURIComponent(input.entryID)}/remove`,
+              successStatus: 204,
+              declaredStatuses: [400, 401, 404],
+              empty: true,
+            },
+            requestOptions,
+          ),
       },
       artifacts: {
         providers: (input?: ExperimentalArtifactsProvidersInput, requestOptions?: RequestOptions) =>

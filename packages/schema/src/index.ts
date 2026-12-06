@@ -1,6 +1,7 @@
 export { Agent } from "./agent.js"
 export { Artifact } from "./artifact.js"
 export { Bot } from "./bot.js"
+export { Vault } from "./vault.js"
 export { Command } from "./command.js"
 export { Config } from "./config.js"
 export { Connection } from "./connection.js"

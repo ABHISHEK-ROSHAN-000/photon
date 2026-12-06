@@ -1,6 +1,7 @@
 export * as EventFeed from "./event-feed"
 
 import { Bus } from "@opencode/core/bus"
+import { redactString } from "@opencode/util/redact"
 import { Event } from "@opencode/schema/event"
 import { isOpenCodeEvent, type OpenCodeEvent } from "@opencode/protocol/groups/event"
 import { Cause, Context, Effect, Exit, Layer, Queue, Schema, Scope, Stream } from "effect"
@@ -53,7 +54,10 @@ export const make = Effect.fn("EventFeed.make")(function* (
   },
 ) {
   const capacity = options?.capacity ?? SubscriberCapacity
-  const render = options?.encode ?? frame
+  // Registered vault secrets are scrubbed at egress; the bus itself (and durable
+  // replay) keeps the original payloads so projectors are unaffected.
+  const baseRender = options?.encode ?? frame
+  const render = (event: OpenCodeEvent) => redactString(baseRender(event))
   const subscribers = new Map<Queue.Queue<string, Error>, ReadonlySet<string> | undefined>()
 
   const fail = (error: Error) =>

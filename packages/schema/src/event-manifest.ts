@@ -4,6 +4,7 @@ import { Schema } from "effect"
 import { Agent } from "./agent.js"
 import { Artifact } from "./artifact.js"
 import { Bot } from "./bot.js"
+import { Vault } from "./vault.js"
 import { Command } from "./command.js"
 import { Config } from "./config.js"
 import { Credential } from "./credential.js"
@@ -52,6 +53,7 @@ const foundationDefinitions = Event.inventory(
   ...Model.Event.Definitions,
   ...Agent.Event.Definitions,
   ...Bot.Event.Definitions,
+  ...Vault.Event.Definitions,
   ...coreDefinitions,
 )
 

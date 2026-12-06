@@ -1,7 +1,8 @@
 export * as PermissionSaved from "./saved.js"
 
-import { eq } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
+import { Bot } from "@opencode/schema/bot"
 import type { Project } from "@opencode/schema/project"
 import { Database } from "../database/database.js"
 import { isUniqueViolation } from "../database/errors.js"
@@ -17,10 +18,17 @@ export type Info = typeof Info.Type
 
 export interface ListInput {
   readonly projectID?: Project.ID
+  /**
+   * When given, returns rows visible to this bot: its own bot-scoped rows plus
+   * project-wide legacy rows (bot_id ""). When omitted, no bot filtering.
+   */
+  readonly botID?: Bot.ID
 }
 
 export interface AddInput {
   readonly projectID: Project.ID
+  /** Owning bot for per-bot saves. Omitted means project-wide. */
+  readonly botID?: Bot.ID
   readonly action: string
   readonly resources: readonly string[]
 }
@@ -56,12 +64,12 @@ const layer = Layer.effect(
     const db = (yield* Database.Service).db
 
     const list = Effect.fnUntraced(function* (input?: ListInput) {
-      const rows = yield* db
-        .select()
-        .from(PermissionTable)
-        .where(input?.projectID ? eq(PermissionTable.project_id, input.projectID) : undefined)
-        .all()
-        .pipe(Effect.orDie)
+      const where = and(
+        input?.projectID ? eq(PermissionTable.project_id, input.projectID) : undefined,
+        input?.botID ? inArray(PermissionTable.bot_id, ["", input.botID]) : undefined,
+      )
+      const rows = yield* db.select().from(PermissionTable).where(where).all().pipe(Effect.orDie)
+
       return rows.map(info)
     })
 
@@ -73,6 +81,7 @@ const layer = Layer.effect(
           input.resources.map((resource) => ({
             id: ID.create(),
             project_id: input.projectID,
+            bot_id: input.botID ?? "",
             action: input.action,
             resource,
           })),
@@ -118,6 +127,7 @@ const layer = Layer.effect(
 const info = (row: typeof PermissionTable.$inferSelect): Info => ({
   id: row.id,
   projectID: row.project_id,
+  ...(row.bot_id ? { botID: Bot.ID.make(row.bot_id) } : {}),
   action: row.action,
   resource: row.resource,
   time: {

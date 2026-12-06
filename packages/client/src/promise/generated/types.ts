@@ -316,11 +316,13 @@ export type PermissionSource = { type: "tool"; messageID: string; id: string }
 
 export type PermissionSavedID = string
 
+export type BotID = string
+
 export type CommandInfo = { name: string; description?: string }
 
 export type RpcOutput = { output?: any }
 
-export type BotID = string
+export type VaultID = string
 
 export type PermissionReply = "once" | "always" | "reject"
 
@@ -958,8 +960,17 @@ export type PermissionRequest = {
 export type PermissionSavedInfo = {
   id: PermissionSavedID
   projectID: ProjectID
+  botID?: BotID
   action: string
   resource: string
+  time: { created: number; updated: number }
+}
+
+export type VaultInfo = {
+  id: VaultID
+  label: string
+  provider: string
+  keyVersion: number
   time: { created: number; updated: number }
 }
 
@@ -1974,6 +1985,33 @@ export type BotPrimaryChanged = {
   type: "bot.primary.changed"
   location?: LocationRef
   data: { botID: BotID }
+}
+
+export type VaultCreated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "vault.created"
+  location?: LocationRef
+  data: { entryID: VaultID }
+}
+
+export type VaultUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "vault.updated"
+  location?: LocationRef
+  data: { entryID: VaultID }
+}
+
+export type VaultRemoved = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "vault.removed"
+  location?: LocationRef
+  data: { entryID: VaultID }
 }
 
 export type SessionUsageUpdated = {
@@ -3353,6 +3391,9 @@ export type V2Event =
   | BotUpdated
   | BotRemoved
   | BotPrimaryChanged
+  | VaultCreated
+  | VaultUpdated
+  | VaultRemoved
   | SessionCreated
   | SessionAgentSelected
   | SessionModelSelected
@@ -3765,6 +3806,14 @@ export const isAutomationNotFoundError = (value: unknown): value is AutomationNo
 export type BotNotFoundError = { readonly _tag: "BotNotFoundError"; readonly botID: string; readonly message: string }
 export const isBotNotFoundError = (value: unknown): value is BotNotFoundError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "BotNotFoundError"
+
+export type VaultNotFoundError = {
+  readonly _tag: "VaultNotFoundError"
+  readonly entryID: string
+  readonly message: string
+}
+export const isVaultNotFoundError = (value: unknown): value is VaultNotFoundError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "VaultNotFoundError"
 
 export type ArtifactNotFoundError = {
   readonly _tag: "ArtifactNotFoundError"
@@ -4934,6 +4983,9 @@ export type EventSubscribeInput = {
         | "bot.updated"
         | "bot.removed"
         | "bot.primary.changed"
+        | "vault.created"
+        | "vault.updated"
+        | "vault.removed"
         | "session.created"
         | "session.agent.selected"
         | "session.model.selected"
@@ -5308,6 +5360,21 @@ export type ExperimentalBotLogOutput = { data: Array<SessionMessageInfo1> }["dat
 export type ExperimentalBotHistoryInput = { readonly botID: string }
 
 export type ExperimentalBotHistoryOutput = { data: Array<SessionInfo1> }["data"]
+
+export type ExperimentalVaultListOutput = { data: Array<VaultInfo> }["data"]
+
+export type ExperimentalVaultPutInput = {
+  readonly id?: string | undefined
+  readonly label: string
+  readonly provider: string
+  readonly value: string
+}
+
+export type ExperimentalVaultPutOutput = { data: VaultInfo }["data"]
+
+export type ExperimentalVaultRemoveInput = { readonly entryID: string }
+
+export type ExperimentalVaultRemoveOutput = void
 
 export type ExperimentalArtifactsProvidersInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

@@ -40,6 +40,7 @@ import type { Pty } from "@opencode/schema/pty"
 import type { BlobStore } from "@opencode/schema/blob-store"
 import type { Automation } from "@opencode/schema/automation"
 import type { Bot } from "@opencode/schema/bot"
+import type { Vault } from "@opencode/schema/vault"
 import type { Artifact } from "@opencode/schema/artifact"
 import type { Job } from "@opencode/schema/job"
 import type { Push } from "@opencode/schema/push"
@@ -2127,6 +2128,9 @@ export type EventSubscribeInput = {
         | "bot.updated"
         | "bot.removed"
         | "bot.primary.changed"
+        | "vault.created"
+        | "vault.updated"
+        | "vault.removed"
         | "session.created"
         | "session.agent.selected"
         | "session.model.selected"
@@ -2664,6 +2668,26 @@ export type ExperimentalBotHistoryOperation<E = never> = (
   input: ExperimentalBotHistoryInput,
 ) => Effect.Effect<ExperimentalBotHistoryOutput, E>
 
+export type ExperimentalVaultListOutput = ReadonlyArray<Vault.Info>
+export type ExperimentalVaultListOperation<E = never> = () => Effect.Effect<ExperimentalVaultListOutput, E>
+
+export type ExperimentalVaultPutInput = {
+  readonly id?: Vault.ID | undefined
+  readonly label: string
+  readonly provider: string
+  readonly value: string
+}
+export type ExperimentalVaultPutOutput = Vault.Info
+export type ExperimentalVaultPutOperation<E = never> = (
+  input: ExperimentalVaultPutInput,
+) => Effect.Effect<ExperimentalVaultPutOutput, E>
+
+export type ExperimentalVaultRemoveInput = { readonly entryID: Vault.ID }
+export type ExperimentalVaultRemoveOutput = void
+export type ExperimentalVaultRemoveOperation<E = never> = (
+  input: ExperimentalVaultRemoveInput,
+) => Effect.Effect<ExperimentalVaultRemoveOutput, E>
+
 export type ExperimentalArtifactsProvidersInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -3007,6 +3031,11 @@ export interface ExperimentalApi<E = never> {
     readonly pending: ExperimentalBotPendingOperation<E>
     readonly log: ExperimentalBotLogOperation<E>
     readonly history: ExperimentalBotHistoryOperation<E>
+  }
+  readonly vault: {
+    readonly list: ExperimentalVaultListOperation<E>
+    readonly put: ExperimentalVaultPutOperation<E>
+    readonly remove: ExperimentalVaultRemoveOperation<E>
   }
   readonly artifacts: {
     readonly providers: ExperimentalArtifactsProvidersOperation<E>

@@ -17,7 +17,7 @@ export interface BotTarget {
   ctx: ServerCtx
 }
 
-export const { use: useBotSource, provider: BotSourceProvider } = createSimpleContext({
+export const { use: useBotSource, provider: BotSourceProvider, context: BotSourceContext } = createSimpleContext({
   name: "BotSource",
   init: () => {
     const global = useGlobal()

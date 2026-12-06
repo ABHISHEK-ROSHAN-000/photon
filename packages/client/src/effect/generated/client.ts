@@ -297,6 +297,11 @@ import type {
   ExperimentalBotLogOutput,
   ExperimentalBotHistoryInput,
   ExperimentalBotHistoryOutput,
+  ExperimentalVaultListOutput,
+  ExperimentalVaultPutInput,
+  ExperimentalVaultPutOutput,
+  ExperimentalVaultRemoveInput,
+  ExperimentalVaultRemoveOutput,
   ExperimentalArtifactsProvidersInput,
   ExperimentalArtifactsProvidersOutput,
   ExperimentalArtifactsListInput,
@@ -1958,6 +1963,30 @@ const EndpointExperimentalBotHistory =
       ),
     )
 
+const EndpointExperimentalVaultList = (raw: RawClient["server.experimental"]) => () =>
+  preserveEffect<ExperimentalVaultListOutput>()(
+    raw["vault.list"]({}).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalVaultPut = (raw: RawClient["server.experimental"]) => (input: ExperimentalVaultPutInput) =>
+  preserveEffect<ExperimentalVaultPutOutput>()(
+    raw["vault.put"]({
+      payload: { id: input["id"], label: input["label"], provider: input["provider"], value: input["value"] },
+    }).pipe(
+      Effect.mapError(mapClientError),
+      Effect.map((value) => value.data),
+    ),
+  )
+
+const EndpointExperimentalVaultRemove =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalVaultRemoveInput) =>
+    preserveEffect<ExperimentalVaultRemoveOutput>()(
+      raw["vault.remove"]({ params: { entryID: input["entryID"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
 const EndpointExperimentalArtifactsProviders =
   (raw: RawClient["server.experimental"]) => (input?: ExperimentalArtifactsProvidersInput) =>
     preserveEffect<ExperimentalArtifactsProvidersOutput>()(
@@ -2262,6 +2291,11 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     pending: EndpointExperimentalBotPending(raw),
     log: EndpointExperimentalBotLog(raw),
     history: EndpointExperimentalBotHistory(raw),
+  },
+  vault: {
+    list: EndpointExperimentalVaultList(raw),
+    put: EndpointExperimentalVaultPut(raw),
+    remove: EndpointExperimentalVaultRemove(raw),
   },
   artifacts: {
     providers: EndpointExperimentalArtifactsProviders(raw),

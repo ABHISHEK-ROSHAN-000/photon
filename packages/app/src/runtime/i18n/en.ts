@@ -205,6 +205,7 @@ export const dict = {
   "bot.error.create": "Could not create the bot.",
   "bot.error.action": "That action failed. Try again.",
   "bot.error.noServer": "No connected server yet.",
+  "bot.permission.asking": "{{name}} is asking",
   "bot.a11y.roster": "Bots",
   "bot.a11y.newBot": "New bot",
   "bot.a11y.avatarShape": "Avatar shape {{silhouette}}",

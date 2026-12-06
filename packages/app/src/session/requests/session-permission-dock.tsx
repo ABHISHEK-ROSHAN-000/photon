@@ -1,10 +1,12 @@
 import { Option, Schema } from "effect"
-import { For, Show } from "solid-js"
+import { For, Show, createMemo, useContext } from "solid-js"
 import type { PermissionRequest } from "@opencode/client/promise"
 import { Button } from "@opencode/ui/button"
 import { DockPrompt } from "@opencode/session-ui/dock-prompt"
 import { Icon } from "@opencode/ui/icon"
+import { BotSourceContext } from "@/bots/source"
 import { useLanguage } from "@/runtime/i18n/language"
+import { useServer } from "@/runtime/server/current"
 
 const decodeToolInput = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 
@@ -16,6 +18,17 @@ export function SessionPermissionDock(props: {
   onDecide: (response: "once" | "always" | "reject") => void
 }) {
   const language = useLanguage()
+  const server = useServer()
+  const bots = useContext(BotSourceContext)
+
+  // Bot sessions ask on behalf of their bot: name it so "always allow" is clearly scoped to that bot.
+  const botName = createMemo(() => {
+    const botID = server.ctx.data.session.get(props.request.sessionID)?.metadata?.botID
+
+    if (botID === undefined) return undefined
+
+    return bots?.entries().find((entry) => entry.bot.id === String(botID))?.bot.name
+  })
 
   const toolDescription = () => {
     const key = `settings.permissions.tool.${props.request.action}.description`
@@ -75,6 +88,15 @@ export function SessionPermissionDock(props: {
           <div data-slot="permission-hint">{toolDescription()}</div>
         </Show>
       </div>
+
+      <Show when={botName()}>
+        {(name) => (
+          <div data-slot="permission-row">
+            <span data-slot="permission-spacer" aria-hidden="true" />
+            <div data-slot="permission-hint">{language.t("bot.permission.asking", { name: name() })}</div>
+          </div>
+        )}
+      </Show>
 
       <Show when={props.request.message}>
         {(message) => (

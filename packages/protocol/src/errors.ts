@@ -361,6 +361,15 @@ export class BotNotFoundError extends Schema.TaggedError<BotNotFoundError>()(
   { httpApiStatus: 404 },
 ) {}
 
+export class VaultNotFoundError extends Schema.TaggedError<VaultNotFoundError>()(
+  "VaultNotFoundError",
+  {
+    entryID: Schema.String,
+    message: Schema.String,
+  },
+  { httpApiStatus: 404 },
+) {}
+
 export class VideoNotFoundError extends Schema.TaggedError<VideoNotFoundError>()(
   "VideoNotFoundError",
   {

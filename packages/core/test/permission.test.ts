@@ -13,6 +13,7 @@ import { Environment } from "@opencode/core/environment/index"
 import { Location } from "@opencode/core/location"
 import { Machines } from "@opencode/core/machine/machines"
 import { Workspace } from "@opencode/core/workspace"
+import { Bot } from "@opencode/schema/bot"
 import { Permission } from "@opencode/core/permission"
 import { PermissionTable } from "@opencode/core/permission/sql"
 import { PermissionSaved } from "@opencode/core/permission/saved"
@@ -921,6 +922,82 @@ describe("Permission", () => {
       yield* service.assert(assertion({ id: Permission.ID.create("per_next"), resources: ["src/next.ts"] }))
       yield* saved.remove(id)
       expect(yield* saved.list()).toEqual([])
+    }),
+  )
+
+  it.effect("scopes always-allow saves to the bot that approved them", () =>
+    Effect.gen(function* () {
+      yield* setup()
+      const botA = Bot.ID.make("bot_aaaaaaaaaaaaaaaaaaaaaaaa")
+      const botB = Bot.ID.make("bot_bbbbbbbbbbbbbbbbbbbbbbbb")
+      const { db } = yield* Database.Service
+      for (const [sessionID, botID] of [
+        [Session.ID.make("ses_bot_a"), botA],
+        [Session.ID.make("ses_bot_b"), botB],
+      ] as const) {
+        yield* db
+          .insert(SessionTable)
+          .values({
+            id: sessionID,
+            project_id: Project.ID.global,
+            slug: `test-${botID}`,
+            directory: "/project",
+            title: "test",
+            version: "test",
+            agent: Agent.ID.make("test"),
+            metadata: { botID },
+          })
+          .onConflictDoNothing()
+          .run()
+          .pipe(Effect.orDie)
+      }
+
+      const service = yield* Permission.Service
+      const bus = yield* Bus.Service
+      const asked = yield* Deferred.make<Permission.Request>()
+      const unsubscribe = yield* bus.listen((event) => {
+        if (event.type !== Permission.Event.Asked.type) return Effect.void
+        const request = event.data as Permission.Request
+        return request.sessionID === "ses_bot_a" ? Deferred.succeed(asked, request).pipe(Effect.asVoid) : Effect.void
+      })
+      yield* Effect.addFinalizer(() => unsubscribe)
+
+      const fiber = yield* service
+        .assert({
+          id: Permission.ID.create("per_bot_a"),
+          sessionID: Session.ID.make("ses_bot_a"),
+          action: "read",
+          resources: ["src/index.ts"],
+          save: ["src/*"],
+        })
+        .pipe(Effect.forkScoped)
+      const request = yield* Deferred.await(asked)
+      yield* service.reply({ requestID: request.id, reply: "always" })
+      yield* Fiber.join(fiber)
+
+      // Bot A is now allowed without asking again.
+      yield* service.assert({
+        id: Permission.ID.create("per_bot_a_next"),
+        sessionID: Session.ID.make("ses_bot_a"),
+        action: "read",
+        resources: ["src/next.ts"],
+      })
+
+      // Bot B still has to ask: bot A's always-allow does not leak across bots.
+      expect(
+        yield* service.ask({
+          id: Permission.ID.create("per_bot_b"),
+          sessionID: Session.ID.make("ses_bot_b"),
+          action: "read",
+          resources: ["src/next.ts"],
+        }),
+      ).toMatchObject({ effect: "ask" })
+
+      const saved = yield* PermissionSaved.Service
+      expect(yield* saved.list({ projectID: Project.ID.global, botID: botA })).toMatchObject([
+        { action: "read", resource: "src/*", botID: botA },
+      ])
+      expect(yield* saved.list({ projectID: Project.ID.global, botID: botB })).toEqual([])
     }),
   )
 

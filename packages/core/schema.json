@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "a51e956d-b376-4a41-9ab8-f700d1554132",
-  "prevIds": ["8053157b-ef92-4aaa-9efa-45e12a91125f"],
+  "id": "9a5206ca-7fe9-4e40-864f-397f3a5b0dde",
+  "prevIds": ["a51e956d-b376-4a41-9ab8-f700d1554132"],
   "ddl": [
     {
       "name": "account_state",
@@ -102,6 +102,10 @@
     },
     {
       "name": "space",
+      "entityType": "tables"
+    },
+    {
+      "name": "vault_entry",
       "entityType": "tables"
     },
     {
@@ -1199,6 +1203,16 @@
       "default": null,
       "generated": null,
       "name": "project_id",
+      "entityType": "columns",
+      "table": "permission"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "''",
+      "generated": null,
+      "name": "bot_id",
       "entityType": "columns",
       "table": "permission"
     },
@@ -2320,6 +2334,86 @@
       "generated": null,
       "name": "id",
       "entityType": "columns",
+      "table": "vault_entry"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "label",
+      "entityType": "columns",
+      "table": "vault_entry"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "provider",
+      "entityType": "columns",
+      "table": "vault_entry"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "ciphertext",
+      "entityType": "columns",
+      "table": "vault_entry"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "nonce",
+      "entityType": "columns",
+      "table": "vault_entry"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "name": "key_version",
+      "entityType": "columns",
+      "table": "vault_entry"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_created",
+      "entityType": "columns",
+      "table": "vault_entry"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_updated",
+      "entityType": "columns",
+      "table": "vault_entry"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
       "table": "workspace"
     },
     {
@@ -2741,6 +2835,13 @@
     {
       "columns": ["id"],
       "nameExplicit": false,
+      "name": "vault_entry_pk",
+      "table": "vault_entry",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
       "name": "workspace_pk",
       "table": "workspace",
       "entityType": "pks"
@@ -2922,6 +3023,10 @@
           "isExpression": false
         },
         {
+          "value": "bot_id",
+          "isExpression": false
+        },
+        {
           "value": "action",
           "isExpression": false
         },
@@ -2933,7 +3038,7 @@
       "isUnique": true,
       "where": null,
       "origin": "manual",
-      "name": "permission_project_action_resource_idx",
+      "name": "permission_project_bot_action_resource_idx",
       "entityType": "indexes",
       "table": "permission"
     },

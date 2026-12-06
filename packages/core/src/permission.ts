@@ -4,6 +4,7 @@ import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { isRecord } from "@opencode/util/record"
 import path from "node:path"
 import { Context, Deferred, Effect, Layer, Option, Schema, Scope, Stream } from "effect"
+import { Bot } from "@opencode/schema/bot"
 import { Permission } from "@opencode/schema/permission"
 import type { Tool } from "@opencode/schema/tool"
 import { Bus } from "./bus.js"
@@ -214,9 +215,20 @@ const layer = Layer.effect(
     }).pipe(Effect.uninterruptible)
     yield* Effect.addFinalizer(() => close)
 
-    const savedPolicy = Effect.fnUntraced(function* () {
+    // Photon bot sessions carry their bot in opaque session metadata. Saved
+    // permissions are scoped per bot: a bot sees its own rows plus legacy
+    // project-wide rows, never another bot's.
+    const botIDOf = Effect.fnUntraced(function* (sessionID: SessionSchema.ID) {
+      const session = yield* sessions.get(sessionID).pipe(Effect.option)
+      if (session._tag !== "Some") return undefined
+      const botID = session.value?.metadata?.botID
+
+      return typeof botID === "string" && botID.startsWith("bot_") ? Bot.ID.make(botID) : undefined
+    })
+
+    const savedPolicy = Effect.fnUntraced(function* (botID?: Bot.ID) {
       return PermissionPolicy.fromRules(
-        (yield* saved.list({ projectID: location.project.id })).map(
+        (yield* saved.list({ projectID: location.project.id, botID })).map(
           (item): Permission.Rule => ({
             action: item.action,
             resource: item.resource,
@@ -253,7 +265,7 @@ const layer = Layer.effect(
       const policy = ManagedPolicy.toolPolicy(statements, input, options)
       if (policy?.effect === "deny") return { effect: "deny" as const, message: policy.message, policy: base }
       const saveDenied = ManagedPolicy.saveDenied(statements, input, options)
-      const effective = saveDenied ? base : PermissionPolicy.fallback(base, yield* savedPolicy())
+      const effective = saveDenied ? base : PermissionPolicy.fallback(base, yield* savedPolicy(yield* botIDOf(input.sessionID)))
       const effect = PermissionPolicy.evaluateAll(effective, input.action, input.resources, options)
       const event = yield* hooks.trigger("permission", "evaluate", {
         sessionID: input.sessionID,
@@ -427,6 +439,7 @@ const layer = Layer.effect(
           if (input.reply === "always" && existing.request.save?.length) {
             yield* saved.add({
               projectID: location.project.id,
+              botID: yield* botIDOf(existing.request.sessionID),
               action: existing.request.action,
               resources: existing.request.save,
             })

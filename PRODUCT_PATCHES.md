@@ -119,6 +119,46 @@ incl. roster preview + history), server `bot.test.ts`, protocol
  Isolated-daemon HTTP smoke (temporary `PHOTON_HOME`, port 27199): empty
  roster, create Chief, roster entry fields, history empty then 1 after reset.
 
+## Phase 3 — Vault, per-bot approvals, redaction
+
+Scope was cut by the user before implementation: the kill switch, the audit
+page/backend, and the side-effect ledger were removed from the plan entirely.
+Those behaviors stay as the engine does them today. (The Phase 2 palette
+"Pause all bots" command only flips each bot's own status and is unrelated.)
+
+- **Vault** (`packages/schema/src/vault.ts`, `packages/core/src/vault.ts`):
+  AES-256-GCM per entry (random nonce, AAD bound to entry id, key version).
+  Master key lives at `<state>/vault/key.json` — DPAPI-wrapped (CurrentUser)
+  on Windows via PowerShell `ProtectedData`, plain 0600 file fallback
+  elsewhere; a corrupt/unwrappable key fails startup loudly rather than
+  rotating and orphaning entries. Wire shapes are metadata-only:
+  `vault.list`/`vault.put` return `Vault.Info`, `vault.remove` returns
+  NoContent, and `resolve` is daemon-internal with deliberately no HTTP
+  endpoint. Events `vault.created|updated|removed` are in the public manifest.
+  Vault HTTP lives at `/api/experimental/vault` (experimental per repo policy).
+- **Per-bot approvals**: `PermissionSaved` gained `bot_id` (sentinel `""` =
+  legacy project-wide; unique index is project+bot+action+resource so legacy
+  rows dedupe too). The Permission service derives the bot from session
+  `metadata.botID`: saved-policy lookup returns the bot's rows plus legacy
+  project rows, and "always" replies save under that bot. Other bots (and
+  non-bot sessions) don't receive bot-scoped saves. The desktop permission
+  dock names the asking bot. Deny-with-feedback is pre-existing engine
+  behavior and unchanged.
+- **Redaction**: `@opencode/util/redact` keeps a process-local registry of
+  secret values (Vault registers all stored secrets at startup and on put).
+  The log formatter (file + stderr) and the server event-feed egress scrub
+  registered values to `[REDACTED]`. Bus persistence and projectors are
+  deliberately not redacted (durable replay must stay faithful).
+
+Verification (2026-12-06): `bun run check` passes (37 tasks);
+`lint:changed` clean; core `vault.test.ts` (4 pass: roundtrip/replace/remove,
+redaction registration, key-file hygiene, tamper detection) and
+`permission.test.ts` (148 pass incl. per-bot always-allow isolation); server
+`vault.test.ts` + `bot.test.ts` pass; util redact tests pass; app build
+succeeds. Isolated-daemon HTTP smoke (temporary `PHOTON_HOME`, port 27201):
+key file `wrapped: "dpapi"`, put/list return metadata with no secret present,
+remove works, secret absent from log files.
+
 ## Deferred Phase 0 items
 
 - Desktop icon assets are still the imported originals. Regenerate them later;
