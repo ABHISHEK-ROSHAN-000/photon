@@ -2320,6 +2320,64 @@ describe("Bot routines", () => {
     }),
   )
 
+  it.effect("updates a routine's prompt, schedule, and behavior", () =>
+    Effect.gen(function* () {
+      const automations = yield* setupBot()
+      const automation = yield* createRoutine(automations)
+      const updated = yield* automations.update(automation.id, {
+        name: "Renamed brief",
+        prompt: "Collect only the important updates.",
+        trigger: { type: "heartbeat", every: "10 minutes" },
+        whenBusy: "deliver",
+        report: "silent",
+      })
+      expect(updated).toMatchObject({
+        name: "Renamed brief",
+        whenBusy: "deliver",
+        report: "silent",
+        action: { type: "prompt", prompt: "Collect only the important updates." },
+      })
+      expect(updated.trigger.type).toBe("heartbeat")
+      expect(yield* automations.get(automation.id)).toMatchObject({ name: "Renamed brief" })
+    }),
+  )
+
+  it.effect("completes after the repeat cap and stops an in-flight run", () =>
+    Effect.gen(function* () {
+      const automations = yield* setupBot()
+      const sessions = yield* Session.Service
+      const automation = yield* automations.create({
+        name: "Twice only",
+        botID,
+        sessionID: botSessionID,
+        trigger: every("5 minutes"),
+        action: prompt("Say hello."),
+        repeat: 2,
+      })
+
+      yield* TestClock.adjust("5 minutes")
+      yield* automations.tick
+      yield* Effect.repeat(Effect.yieldNow, { times: 20 })
+      expect(yield* automations.get(automation.id)).toMatchObject({ runCount: 1, status: "active" })
+
+      // Simulate the second run still being in flight, then stop it via the schedule-preserving action.
+      const childID = runSessionID(automation.id, 1)
+      expect(yield* sessions.get(childID)).toMatchObject({ parentID: botSessionID })
+      activeSessions.add(childID)
+      expect(yield* automations.stopRun(automation.id)).toMatchObject({ status: "active" })
+      activeSessions.delete(childID)
+
+      yield* TestClock.adjust("5 minutes")
+      yield* automations.tick
+      yield* Effect.repeat(Effect.yieldNow, { times: 20 })
+      expect(yield* automations.get(automation.id)).toMatchObject({ runCount: 2, status: "done" })
+
+      yield* TestClock.adjust("5 minutes")
+      yield* automations.tick
+      expect(yield* automations.get(automation.id)).toMatchObject({ runCount: 2, status: "done" })
+    }),
+  )
+
   it.effect("verifies webhook secrets and fires on a valid secret only", () =>
     Effect.gen(function* () {
       const automations = yield* setupBot()

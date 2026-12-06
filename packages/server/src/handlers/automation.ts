@@ -1,7 +1,7 @@
 import { Automation } from "@opencode/core/automation"
 import { Permission } from "@opencode/core/permission"
 import { AutomationNotFoundError, ForbiddenError, InvalidRequestError } from "@opencode/protocol/errors"
-import type { CreatePayload, ListQuery } from "@opencode/protocol/groups/automation"
+import type { CreatePayload, ListQuery, UpdatePayload } from "@opencode/protocol/groups/automation"
 import { Effect } from "effect"
 import { HttpServerResponse, type HttpServerRequest } from "effect/http"
 import { HttpApiSchema } from "effect/http-api"
@@ -51,6 +51,26 @@ export const makeAutomation = Effect.gen(function* () {
       ),
     remove: (id: Automation.ID) => managed(automations.remove(id).pipe(Effect.as(HttpApiSchema.NoContent.make()))),
     runs: (id: Automation.ID) => managed(automations.runs(id).pipe(Effect.map((data) => ({ data })))),
+    update: (id: Automation.ID, payload: UpdatePayload) =>
+      automations.update(id, payload).pipe(
+        Effect.map((data) => ({ data })),
+        Effect.catchTags({
+          "Automation.InvalidError": (error) =>
+            Effect.fail(new InvalidRequestError({ message: error.message, kind: "automation" })),
+          "Automation.NotFoundError": (error) => Effect.fail(missingAutomation(error)),
+          "Automation.DisabledError": () => Effect.fail(disabled()),
+        }),
+      ),
+    stop: (id: Automation.ID) =>
+      automations.stopRun(id).pipe(
+        Effect.map((data) => ({ data })),
+        Effect.catchTags({
+          "Automation.InvalidError": (error) =>
+            Effect.fail(new InvalidRequestError({ message: error.message, kind: "automation" })),
+          "Automation.NotFoundError": (error) => Effect.fail(missingAutomation(error)),
+          "Automation.DisabledError": () => Effect.fail(disabled()),
+        }),
+      ),
     webhook: (id: Automation.ID, request: HttpServerRequest.HttpServerRequest) =>
       Effect.gen(function* () {
         const header = request.headers["authorization"] ?? ""

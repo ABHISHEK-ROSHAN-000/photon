@@ -130,6 +130,8 @@ const Handlers = Runtime.handlers(Commands, {
     run: () => import("./commands/handlers/routines/run"),
     pause: () => import("./commands/handlers/routines/pause"),
     resume: () => import("./commands/handlers/routines/resume"),
+    edit: () => import("./commands/handlers/routines/edit"),
+    stop: () => import("./commands/handlers/routines/stop"),
   },
   connect: () => import("./commands/handlers/photon-stub"),
   vault: () => import("./commands/handlers/photon-stub"),

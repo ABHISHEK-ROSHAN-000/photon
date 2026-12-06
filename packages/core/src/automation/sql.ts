@@ -21,6 +21,8 @@ export const AutomationTable = sqliteTable(
     report: text().$type<Automation.Report>().notNull().default("message"),
     max_steps: integer(),
     max_duration_ms: integer(),
+    /** Total runs allowed before completing; null is unbounded. */
+    repeat: integer(),
     /** SHA-256 hex of the webhook bearer secret; the secret itself is never stored. */
     webhook_secret_hash: text(),
     /** Where it runs, recorded at creation. */

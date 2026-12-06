@@ -91,6 +91,8 @@ const memory = () => {
     resume: (id) => update(id, "active"),
     runNow: find,
     runs: () => Effect.succeed([]),
+    update: (_id, input) => find(_id).pipe(Effect.map((info) => ({ ...info, name: input.name ?? info.name }))),
+    stopRun: find,
     verifyWebhook: () => Effect.succeed(false),
     fireWebhook: find,
     remove: (id) => find(id).pipe(Effect.map(() => void rows.delete(id))),

@@ -3206,6 +3206,7 @@ export type AutomationInfo = {
   projectID: ProjectID
   sessionID?: SessionID
   botID?: BotID
+  repeat?: number
   whenBusy?: AutomationWhenBusy
   report?: AutomationReport
   limits?: AutomationLimits
@@ -5281,6 +5282,7 @@ export type ExperimentalAutomationCreateInput = {
     | { readonly type: "shell"; readonly command: string }
   readonly expires?: string | undefined
   readonly botID?: string | undefined
+  readonly repeat?: number | undefined
   readonly whenBusy?: ("skip" | "deliver") | undefined
   readonly report?: ("message" | "silent") | undefined
   readonly limits?: { readonly maxSteps?: number; readonly maxDurationMs?: number } | undefined
@@ -5315,6 +5317,36 @@ export type ExperimentalAutomationRunOutput = { data: AutomationInfo }["data"]
 export type ExperimentalAutomationDeleteInput = { readonly automationID: string }
 
 export type ExperimentalAutomationDeleteOutput = void
+
+export type ExperimentalAutomationUpdateInput = {
+  readonly automationID: string
+  readonly name?: string | undefined
+  readonly trigger?:
+    | (
+        | { readonly type: "at"; readonly at: string; readonly tz?: string }
+        | { readonly type: "every"; readonly every: string; readonly tz?: string }
+        | { readonly type: "cron"; readonly cron: string; readonly tz?: string }
+        | {
+            readonly type: "event"
+            readonly server: string
+            readonly event: string
+            readonly args?: { readonly [x: string]: JsonValue }
+          }
+        | { readonly type: "heartbeat"; readonly every: string; readonly tz?: string }
+      )
+    | undefined
+  readonly prompt?: string | undefined
+  readonly whenBusy?: ("skip" | "deliver") | undefined
+  readonly report?: ("message" | "silent") | undefined
+  readonly repeat?: number | null | undefined
+  readonly limits?: { readonly maxSteps?: number; readonly maxDurationMs?: number } | undefined
+}
+
+export type ExperimentalAutomationUpdateOutput = { data: AutomationInfo }["data"]
+
+export type ExperimentalAutomationStopInput = { readonly automationID: string }
+
+export type ExperimentalAutomationStopOutput = { data: AutomationInfo }["data"]
 
 export type ExperimentalAutomationRunsInput = { readonly automationID: string }
 

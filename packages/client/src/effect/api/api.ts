@@ -2527,6 +2527,7 @@ export type ExperimentalAutomationCreateInput = {
   readonly action: Automation.ActionInput
   readonly expires?: string | undefined
   readonly botID?: Bot.ID | undefined
+  readonly repeat?: number | undefined
   readonly whenBusy?: Automation.WhenBusy | undefined
   readonly report?: Automation.Report | undefined
   readonly limits?: Automation.Limits | undefined
@@ -2575,6 +2576,27 @@ export type ExperimentalAutomationDeleteOutput = void
 export type ExperimentalAutomationDeleteOperation<E = never> = (
   input: ExperimentalAutomationDeleteInput,
 ) => Effect.Effect<ExperimentalAutomationDeleteOutput, E>
+
+export type ExperimentalAutomationUpdateInput = {
+  readonly automationID: Automation.ID
+  readonly name?: string | undefined
+  readonly trigger?: Automation.Trigger | undefined
+  readonly prompt?: string | undefined
+  readonly whenBusy?: Automation.WhenBusy | undefined
+  readonly report?: Automation.Report | undefined
+  readonly repeat?: number | null | undefined
+  readonly limits?: Automation.Limits | undefined
+}
+export type ExperimentalAutomationUpdateOutput = Automation.Info
+export type ExperimentalAutomationUpdateOperation<E = never> = (
+  input: ExperimentalAutomationUpdateInput,
+) => Effect.Effect<ExperimentalAutomationUpdateOutput, E>
+
+export type ExperimentalAutomationStopInput = { readonly automationID: Automation.ID }
+export type ExperimentalAutomationStopOutput = Automation.Info
+export type ExperimentalAutomationStopOperation<E = never> = (
+  input: ExperimentalAutomationStopInput,
+) => Effect.Effect<ExperimentalAutomationStopOutput, E>
 
 export type ExperimentalAutomationRunsInput = { readonly automationID: Automation.ID }
 export type ExperimentalAutomationRunsOutput = ReadonlyArray<Automation.RunInfo>
@@ -3037,6 +3059,8 @@ export interface ExperimentalApi<E = never> {
     readonly resume: ExperimentalAutomationResumeOperation<E>
     readonly run: ExperimentalAutomationRunOperation<E>
     readonly delete: ExperimentalAutomationDeleteOperation<E>
+    readonly update: ExperimentalAutomationUpdateOperation<E>
+    readonly stop: ExperimentalAutomationStopOperation<E>
     readonly runs: ExperimentalAutomationRunsOperation<E>
     readonly webhook: ExperimentalAutomationWebhookOperation<E>
   }

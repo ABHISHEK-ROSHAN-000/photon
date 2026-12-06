@@ -12,12 +12,11 @@ import { TextInput } from "@opencode/ui/text-input"
 import { For, Show, createMemo, createResource } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
-import { relativeTime, triggerLabel } from "@/automations/format"
+import { parseScheduleText } from "@opencode/schema/automation"
+import { relativeTime, triggerLabel, triggerWords } from "@/automations/format"
 import type { BotEntry } from "./source"
 
 type Tab = "overview" | "routines" | "history" | "access"
-
-type RoutineKind = "daily" | "every" | "heartbeat" | "once"
 
 const READER_TOOLS = ["read", "glob", "grep", "webfetch", "websearch"]
 
@@ -38,10 +37,13 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
     replacement: string
     routineName: string
     routinePrompt: string
-    routineKind: RoutineKind
     routineSchedule: string
     routineWhenBusy: "skip" | "deliver"
     routineReport: "message" | "silent"
+    routineRepeat: string
+    routineMaxSteps: string
+    routineMaxDuration: string
+    editingRoutine: string
     expandedRoutine: string
     confirmRoutine: string
     webhook: { readonly id: string; readonly secret: string } | undefined
@@ -56,10 +58,13 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
     replacement: "",
     routineName: "",
     routinePrompt: "",
-    routineKind: "daily",
-    routineSchedule: "09:00",
+    routineSchedule: "",
     routineWhenBusy: "skip",
     routineReport: "message",
+    routineRepeat: "",
+    routineMaxSteps: "",
+    routineMaxDuration: "",
+    editingRoutine: "",
     expandedRoutine: "",
     confirmRoutine: "",
     webhook: undefined,
@@ -87,70 +92,73 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
   )
 
   const routineTrigger = () => {
-    const value = state.routineSchedule.trim()
+    const parsed = parseScheduleText(state.routineSchedule, Date.now())
 
-    switch (state.routineKind) {
-      case "daily": {
-        const [hour, minute] = value.split(":").map((part) => Number.parseInt(part, 10))
-
-        if (hour === undefined || minute === undefined || Number.isNaN(hour) || Number.isNaN(minute)) return undefined
-
-        return {
-          type: "cron" as const,
-          cron: `${minute} ${hour} * * *`,
-          tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        }
-      }
-
-      case "every": {
-        const minutes = Number.parseInt(value, 10)
-
-        if (!Number.isFinite(minutes) || minutes < 1) return undefined
-
-        return { type: "every" as const, every: `${minutes} minutes` }
-      }
-
-      case "heartbeat": {
-        const minutes = Number.parseInt(value, 10)
-
-        if (!Number.isFinite(minutes) || minutes < 1) return undefined
-
-        return { type: "heartbeat" as const, every: `${minutes} minutes` }
-      }
-
-      case "once":
-        return value ? { type: "at" as const, at: value } : undefined
-    }
+    return parsed && parsed.type !== "event" ? parsed : undefined
   }
 
-  const createRoutine = () => {
+  const optionalPositiveInt = (value: string) => {
+    if (!value.trim()) return undefined
+    const parsed = Number.parseInt(value, 10)
+
+    return Number.isFinite(parsed) && parsed >= 1 ? parsed : undefined
+  }
+
+  const routineLimits = () => {
+    const maxSteps = optionalPositiveInt(state.routineMaxSteps)
+    const minutes = optionalPositiveInt(state.routineMaxDuration)
+
+    return { maxSteps, maxDurationMs: minutes === undefined ? undefined : minutes * 60_000 }
+  }
+
+  const resetRoutineForm = () => {
+    setState("routineName", "")
+    setState("routinePrompt", "")
+    setState("routineSchedule", "")
+    setState("routineRepeat", "")
+    setState("routineMaxSteps", "")
+    setState("routineMaxDuration", "")
+    setState("routineWhenBusy", "skip")
+    setState("routineReport", "message")
+    setState("editingRoutine", "")
+  }
+
+  const submitRoutine = () => {
     const trigger = routineTrigger()
 
     if (!trigger || !state.routineName.trim() || !state.routinePrompt.trim()) return
     void run(async () => {
-      const created = await automationApi().create({
-        name: state.routineName.trim(),
-        botID: bot().id,
-        sessionID: bot().sessionID,
-        trigger,
-        action: { type: "prompt", prompt: state.routinePrompt.trim(), to: { session: bot().sessionID } },
-        whenBusy: state.routineWhenBusy,
-        report: state.routineReport,
-      })
+      if (state.editingRoutine) {
+        await automationApi().update({
+          automationID: state.editingRoutine,
+          name: state.routineName.trim(),
+          prompt: state.routinePrompt.trim(),
+          trigger,
+          whenBusy: state.routineWhenBusy,
+          report: state.routineReport,
+          repeat: optionalPositiveInt(state.routineRepeat) ?? null,
+          limits: routineLimits(),
+        })
+      } else {
+        const created = await automationApi().create({
+          name: state.routineName.trim(),
+          botID: bot().id,
+          sessionID: bot().sessionID,
+          trigger,
+          action: { type: "prompt", prompt: state.routinePrompt.trim(), to: { session: bot().sessionID } },
+          whenBusy: state.routineWhenBusy,
+          report: state.routineReport,
+          repeat: optionalPositiveInt(state.routineRepeat),
+          limits: routineLimits(),
+        })
 
-      if (created.webhookSecret) setState("webhook", { id: created.id, secret: created.webhookSecret })
-      setState("routineName", "")
-      setState("routinePrompt", "")
+        if (created.webhookSecret) setState("webhook", { id: created.id, secret: created.webhookSecret })
+      }
+
+      resetRoutineForm()
       await routinesActions.refetch()
     })
   }
-
-  const kindOptions: { value: RoutineKind; label: string }[] = [
-    { value: "daily", label: language.t("bot.routines.kind.daily") },
-    { value: "every", label: language.t("bot.routines.kind.every") },
-    { value: "heartbeat", label: language.t("bot.routines.kind.heartbeat") },
-    { value: "once", label: language.t("bot.routines.kind.once") },
-  ]
 
   const whenBusyOptions: { value: "skip" | "deliver"; label: string }[] = [
     { value: "skip", label: language.t("bot.routines.whenBusy.skip") },
@@ -161,27 +169,6 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
     { value: "message", label: language.t("bot.routines.report.message") },
     { value: "silent", label: language.t("bot.routines.report.silent") },
   ]
-
-  const applyRoutineKind = (kind: RoutineKind) => {
-    setState("routineKind", kind)
-
-    if (kind === "once") setState("routineSchedule", "")
-
-    if (kind === "daily") setState("routineSchedule", "09:00")
-
-    if (kind === "every" || kind === "heartbeat") setState("routineSchedule", "60")
-  }
-
-  const scheduleInputType = () => {
-    switch (state.routineKind) {
-      case "daily":
-        return "time"
-      case "once":
-        return "datetime-local"
-      default:
-        return "number"
-    }
-  }
 
   const effectiveTools = createMemo(() => {
     if (bot().toolPreset === "reader") return READER_TOOLS
@@ -453,7 +440,7 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
 
             <div class="flex flex-col gap-3">
               <span class="text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-base">
-                {language.t("bot.routines.new")}
+                {language.t(state.editingRoutine ? "bot.routines.edit" : "bot.routines.new")}
               </span>
               <div class="flex flex-col gap-1.5">
                 <label class={label} for="bot-routine-name">
@@ -478,27 +465,56 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
                   onInput={(event) => setState("routinePrompt", event.currentTarget.value)}
                 />
               </div>
+              <div class="flex flex-col gap-1.5">
+                <label class={label} for="bot-routine-schedule">
+                  {language.t("bot.routines.schedule")}
+                </label>
+                <TextInput
+                  id="bot-routine-schedule"
+                  class="w-full"
+                  value={state.routineSchedule}
+                  placeholder={language.t("bot.routines.schedulePlaceholder")}
+                  onInput={(event) => setState("routineSchedule", event.currentTarget.value)}
+                />
+              </div>
               <div class="flex flex-wrap items-end gap-3">
-                <div class="flex min-w-44 flex-1 flex-col gap-1.5">
-                  <span class={label}>{language.t("bot.routines.schedule")}</span>
-                  <Select
-                    options={kindOptions}
-                    current={kindOptions.find((option) => option.value === state.routineKind)}
-                    value={(option) => option.value}
-                    label={(option) => option.label}
-                    placement="bottom-start"
-                    gutter={6}
-                    onSelect={(option) => option && applyRoutineKind(option.value)}
+                <div class="flex w-36 flex-col gap-1.5">
+                  <label class={label} for="bot-routine-repeat">
+                    {language.t("bot.routines.repeat")}
+                  </label>
+                  <TextInput
+                    id="bot-routine-repeat"
+                    class="w-full"
+                    type="number"
+                    min={1}
+                    value={state.routineRepeat}
+                    onInput={(event) => setState("routineRepeat", event.currentTarget.value)}
                   />
                 </div>
-                <div class="flex w-44 flex-col gap-1.5">
-                  <span class={label}>{language.t("bot.routines.schedule")}</span>
+                <div class="flex w-36 flex-col gap-1.5">
+                  <label class={label} for="bot-routine-max-steps">
+                    {language.t("bot.routines.maxSteps")}
+                  </label>
                   <TextInput
+                    id="bot-routine-max-steps"
                     class="w-full"
-                    type={scheduleInputType()}
-                    min={state.routineKind === "daily" || state.routineKind === "once" ? undefined : 1}
-                    value={state.routineSchedule}
-                    onInput={(event) => setState("routineSchedule", event.currentTarget.value)}
+                    type="number"
+                    min={1}
+                    value={state.routineMaxSteps}
+                    onInput={(event) => setState("routineMaxSteps", event.currentTarget.value)}
+                  />
+                </div>
+                <div class="flex w-36 flex-col gap-1.5">
+                  <label class={label} for="bot-routine-max-duration">
+                    {language.t("bot.routines.maxDuration")}
+                  </label>
+                  <TextInput
+                    id="bot-routine-max-duration"
+                    class="w-full"
+                    type="number"
+                    min={1}
+                    value={state.routineMaxDuration}
+                    onInput={(event) => setState("routineMaxDuration", event.currentTarget.value)}
                   />
                 </div>
               </div>
@@ -528,15 +544,20 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
                   />
                 </div>
               </div>
-              <div>
+              <div class="flex items-center gap-1.5">
                 <Button
                   size="small"
                   variant="neutral"
                   disabled={state.busy || !state.routineName.trim() || !state.routinePrompt.trim() || !routineTrigger()}
-                  onClick={createRoutine}
+                  onClick={submitRoutine}
                 >
-                  {language.t("bot.routines.create")}
+                  {language.t(state.editingRoutine ? "bot.routines.save" : "bot.routines.create")}
                 </Button>
+                <Show when={state.editingRoutine}>
+                  <Button size="small" variant="ghost" disabled={state.busy} onClick={resetRoutineForm}>
+                    {language.t("bot.action.cancel")}
+                  </Button>
+                </Show>
               </div>
             </div>
 
@@ -589,6 +610,41 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
                               }
                             >
                               {language.t(routine.status === "paused" ? "bot.action.resume" : "bot.action.pause")}
+                            </Button>
+                          </Show>
+                          <Button
+                            size="small"
+                            variant="ghost"
+                            disabled={state.busy || routine.status === "done"}
+                            onClick={() => {
+                              setState("editingRoutine", routine.id)
+                              setState("routineName", routine.name)
+                              setState("routinePrompt", routine.action.type === "prompt" ? routine.action.prompt : "")
+                              setState("routineSchedule", triggerWords(routine.trigger))
+                              setState("routineWhenBusy", routine.whenBusy ?? "skip")
+                              setState("routineReport", routine.report ?? "message")
+                              setState("routineRepeat", routine.repeat ? String(routine.repeat) : "")
+                              setState("routineMaxSteps", routine.limits?.maxSteps ? String(routine.limits.maxSteps) : "")
+                              setState(
+                                "routineMaxDuration",
+                                routine.limits?.maxDurationMs ? String(Math.round(routine.limits.maxDurationMs / 60_000)) : "",
+                              )
+                            }}
+                          >
+                            {language.t("bot.routines.edit")}
+                          </Button>
+                          <Show when={routine.status === "active"}>
+                            <Button
+                              size="small"
+                              variant="ghost"
+                              disabled={state.busy}
+                              onClick={() =>
+                                void run(() => automationApi().stop({ automationID: routine.id })).then(() =>
+                                  routinesActions.refetch(),
+                                )
+                              }
+                            >
+                              {language.t("bot.routines.stop")}
                             </Button>
                           </Show>
                           <Button

@@ -276,6 +276,10 @@ import type {
   ExperimentalAutomationRunOutput,
   ExperimentalAutomationDeleteInput,
   ExperimentalAutomationDeleteOutput,
+  ExperimentalAutomationUpdateInput,
+  ExperimentalAutomationUpdateOutput,
+  ExperimentalAutomationStopInput,
+  ExperimentalAutomationStopOutput,
   ExperimentalAutomationRunsInput,
   ExperimentalAutomationRunsOutput,
   ExperimentalAutomationWebhookInput,
@@ -1757,6 +1761,7 @@ export function make(options: ClientOptions) {
                 action: input["action"],
                 expires: input["expires"],
                 botID: input["botID"],
+                repeat: input["repeat"],
                 whenBusy: input["whenBusy"],
                 report: input["report"],
                 limits: input["limits"],
@@ -1834,6 +1839,37 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        update: (input: ExperimentalAutomationUpdateInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalAutomationUpdateOutput }>(
+            {
+              method: "PATCH",
+              path: `/api/experimental/automation/${encodeURIComponent(input.automationID)}`,
+              body: {
+                name: input["name"],
+                trigger: input["trigger"],
+                prompt: input["prompt"],
+                whenBusy: input["whenBusy"],
+                report: input["report"],
+                repeat: input["repeat"],
+                limits: input["limits"],
+              },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        stop: (input: ExperimentalAutomationStopInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalAutomationStopOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/automation/${encodeURIComponent(input.automationID)}/stop`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
         runs: (input: ExperimentalAutomationRunsInput, requestOptions?: RequestOptions) =>
           request<{ readonly data: ExperimentalAutomationRunsOutput }>(
             {

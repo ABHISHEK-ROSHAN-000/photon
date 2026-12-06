@@ -204,6 +204,37 @@ routine-webhook + bot tests pass; app build succeeds. Isolated-daemon smoke
 once and absent from list, wrong bearer → 400, correct bearer → run fired
 (runCount 1), `photon routines list/pause` work.
 
+### Phase 4.1 — Hermes-style bot routine management
+
+- One `routine` tool (`core/src/tool/plugin/automation.ts`) with actions
+  create/list/update/pause/resume/run/stop/remove/runs, mirroring Hermes
+  Agent's `cronjob_manage`. It auto-stamps `botID` from the calling session's
+  metadata, refuses to run inside routine child sessions (recursion guard),
+  and is physically absent for reader bots via their tool allowlist. The
+  older namespaced `automation.*` tools remain for non-bot/programmatic use.
+- `parseScheduleText` (schema) accepts Hermes-style schedule phrases —
+  `every monday 9am`, `weekdays at 9am`, `in 30m`, bare `30m` (recurring),
+  `every 2h`, `heartbeat 30m`, 5-field cron, ISO timestamps — and maps them
+  onto existing triggers. Used by the routine tool, CLI `routines edit
+  --schedule`, and the desktop create/edit form (single plain-word schedule
+  field, plus repeat and step/duration limits).
+- `Automation.update` core method + `PATCH /api/experimental/automation/:id`:
+  patches name/trigger/prompt/whenBusy/report/repeat/limits; a new trigger
+  recomputes the next due time. `repeat` caps total counted runs, after which
+  settle completes the automation. `stopRun` interrupts the in-flight child
+  (`POST …/stop`, CLI `routines stop`, desktop Stop button) without touching
+  the schedule. Deliberately not adopted from Hermes: no-agent script jobs
+  (conflicts with never-bash), per-job model pins (the bot's model is the
+  pin), external delivery targets (Phase 6), `context_from` chaining and
+  skill attachment (deferred).
+
+Verification (2026-12-07): `bun run check` passes (37 tasks); lint clean;
+schema parser tests, core automation suite (incl. update/repeat/stop), server
+webhook test pass; app build succeeds. Isolated-daemon smoke (temp
+`PHOTON_HOME`, port 27203): PATCH update (heartbeat + repeat=3), CLI
+`routines edit --schedule "every monday 9am"`, stop with no flight → clean
+400 "No run is in flight".
+
 ## Deferred Phase 0 items
 
 - Desktop icon assets are still the imported originals. Regenerate them later;

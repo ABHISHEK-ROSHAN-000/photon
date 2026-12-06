@@ -72,6 +72,7 @@ import m69 from "./migration/20261203211648_session_parent_time_updated.js"
 import m70 from "./migration/20261206103437_bot.js"
 import m71 from "./migration/20261206172354_vault.js"
 import m72 from "./migration/20261206192308_routines.js"
+import m73 from "./migration/20261206201741_routine-repeat.js"
 
 export const migrations = [
   m00,
@@ -147,4 +148,5 @@ export const migrations = [
   m70,
   m71,
   m72,
+  m73,
 ] satisfies DatabaseMigration.Migration[]

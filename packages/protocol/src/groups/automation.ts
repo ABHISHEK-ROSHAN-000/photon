@@ -21,6 +21,9 @@ const annotations = (identifier: string, summary: string, description: string) =
 export const CreatePayload = Automation.CreateInput.annotate({ identifier: "Automation.CreatePayload" })
 export type CreatePayload = typeof CreatePayload.Type
 
+export const UpdatePayload = Automation.UpdateInput.annotate({ identifier: "Automation.UpdatePayload" })
+export type UpdatePayload = typeof UpdatePayload.Type
+
 export const ListQuery = Schema.Struct({
   sessionID: Session.ID.pipe(Schema.optional).annotate({ description: "Only automations created by this Session." }),
   botID: Bot.ID.pipe(Schema.optional).annotate({ description: "Only routines owned by this bot." }),
@@ -85,6 +88,29 @@ export const AutomationEndpoints = [
     success: HttpApiSchema.NoContent,
     error: errors,
   }).annotateMerge(annotations("delete", "Delete automation", "Delete an automation.")),
+  HttpApiEndpoint.patch("automation.update", "/api/experimental/automation/:automationID", {
+    params,
+    payload: UpdatePayload,
+    success: Schema.Struct({ data: Automation.Info }),
+    error: [...errors, InvalidRequestError],
+  }).annotateMerge(
+    annotations(
+      "update",
+      "Update automation",
+      "Patch an automation's name, trigger, prompt, when-busy/report behavior, repeat cap, or limits. A new trigger recomputes the next run from now.",
+    ),
+  ),
+  HttpApiEndpoint.post("automation.stop", "/api/experimental/automation/:automationID/stop", {
+    params,
+    success: Schema.Struct({ data: Automation.Info }),
+    error: [...errors, InvalidRequestError],
+  }).annotateMerge(
+    annotations(
+      "stop",
+      "Stop automation run",
+      "Interrupt the automation's in-flight run without touching its schedule. Fails when nothing is running.",
+    ),
+  ),
   HttpApiEndpoint.get("automation.runs", "/api/experimental/automation/:automationID/runs", {
     params,
     success: Schema.Struct({ data: Schema.Array(Automation.RunInfo) }),

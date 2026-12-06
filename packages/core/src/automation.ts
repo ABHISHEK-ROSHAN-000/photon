@@ -34,14 +34,12 @@ import {
   durationMillis,
   ID,
   Info,
-  Outcome,
-  Request,
   RunID,
   RunInfo,
   runSessionID,
-  Status,
   Target,
   Trigger,
+  UpdateInput,
 } from "@opencode/schema/automation"
 import { Bot } from "@opencode/schema/bot"
 import type { ProjectID } from "@opencode/schema/project-id"
@@ -71,7 +69,24 @@ import { SessionInboxTable } from "./session/sql.js"
 import { SubagentDepth } from "./session/subagent-depth.js"
 import { ShellResult } from "./shell/result.js"
 
-export { Action, ActionInput, CreateInput, ID, Info, Outcome, Request, RunID, RunInfo, Status, Target, Trigger }
+export {
+  Action,
+  ActionInput,
+  CreateInput,
+  ID,
+  Info,
+  Limits,
+  Outcome,
+  Report,
+  Request,
+  RunID,
+  RunInfo,
+  Status,
+  Target,
+  Trigger,
+  UpdateInput,
+  WhenBusy,
+} from "@opencode/schema/automation"
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Automation.NotFoundError", {
   automationID: ID,
@@ -127,6 +142,13 @@ export interface Interface {
   readonly runNow: (id: ID) => Effect.Effect<Info, NotFoundError | DisabledError | InvalidError>
   /** Recorded executions, newest first (at most 50). */
   readonly runs: (id: ID) => Effect.Effect<RunInfo[], NotFoundError | DisabledError>
+  /** Patches editable fields. A new trigger recomputes the next due time from now. */
+  readonly update: (
+    id: ID,
+    input: UpdateInput,
+  ) => Effect.Effect<Info, NotFoundError | DisabledError | InvalidError>
+  /** Interrupts the automation's in-flight run (bot routines and subagent children), leaving its schedule untouched. */
+  readonly stopRun: (id: ID) => Effect.Effect<Info, NotFoundError | DisabledError | InvalidError>
   /** Constant-time check of a webhook bearer secret against the stored hash. */
   readonly verifyWebhook: (id: ID, secret: string) => Effect.Effect<boolean, NotFoundError>
   /** Fires an automation from its webhook (secret already verified by the caller). */
@@ -254,6 +276,7 @@ const toInfo = (row: Row): Info => ({
           ...(row.max_duration_ms === null ? {} : { maxDurationMs: row.max_duration_ms }),
         },
       }),
+  ...(row.repeat === null ? {} : { repeat: row.repeat }),
   directory: row.directory,
   trigger: row.trigger,
   tz: row.tz,
@@ -395,9 +418,14 @@ const layer = Layer.effect(
      */
     const settle = (row: Row, values: Partial<Row>, options?: { readonly evenIfPaused: boolean; readonly sessionID?: SessionSchema.ID }) =>
       Effect.gen(function* () {
+        // A counted run that reaches the repeat cap completes the automation.
+        const effective =
+          values.run_count !== undefined && row.repeat !== null && values.run_count >= row.repeat
+            ? { ...values, status: "done" as const, next_due_at: null }
+            : values
         const updated = yield* db
           .update(AutomationTable)
-          .set(values)
+          .set(effective)
           .where(
             and(
               eq(AutomationTable.id, row.id),
@@ -1403,6 +1431,8 @@ const layer = Layer.effect(
           return yield* new InvalidError({ reason: `Bot not found: ${input.botID}` })
         if (input.botID !== undefined && input.action.type !== "prompt")
           return yield* new InvalidError({ reason: "Bot routines must use a prompt action; shell and code actions cannot belong to a bot" })
+        if (input.repeat !== undefined && input.repeat < 1)
+          return yield* new InvalidError({ reason: "repeat must be at least 1" })
         const owner =
           input.sessionID !== undefined
             ? yield* sessions.get(input.sessionID)
@@ -1483,6 +1513,7 @@ const layer = Layer.effect(
             report: input.report ?? "message",
             max_steps: input.limits?.maxSteps ?? null,
             max_duration_ms: input.limits?.maxDurationMs ?? null,
+            repeat: input.repeat ?? null,
             webhook_secret_hash: webhookSecretHash,
             directory,
             name: input.name,
@@ -1610,6 +1641,61 @@ const layer = Layer.effect(
           .all()
           .pipe(Effect.orDie)
         return rows.slice(-50).reverse().map(toRunInfo)
+      }),
+      update: Effect.fn("Automation.update")(function* (id, input) {
+        const row = yield* findVisible(id)
+        if (row.status === "done") return yield* new InvalidError({ reason: "A completed automation cannot be edited" })
+        if (input.repeat !== undefined && input.repeat !== null && input.repeat < 1)
+          return yield* new InvalidError({ reason: "repeat must be at least 1" })
+
+        const now = yield* Clock.currentTimeMillis
+        let trigger = row.trigger
+        let nextDueAt = row.next_due_at
+        if (input.trigger !== undefined) {
+          const zone = yield* resolveZone(row.tz)
+          const first = yield* firstDue(input.trigger, row.action, zone, now)
+          trigger = first.trigger
+          nextDueAt = first.due
+        }
+
+        let action = row.action
+        if (input.prompt !== undefined) {
+          if (action.type !== "prompt") return yield* new InvalidError({ reason: "Only prompt automations can edit their prompt" })
+          action = { ...action, prompt: input.prompt }
+        }
+
+        const repeat = input.repeat === undefined ? row.repeat : input.repeat
+        const done = repeat !== null && row.run_count >= repeat
+
+        yield* db
+          .update(AutomationTable)
+          .set({
+            name: input.name ?? row.name,
+            trigger,
+            action,
+            next_due_at: done ? null : nextDueAt,
+            when_busy: input.whenBusy ?? row.when_busy,
+            report: input.report ?? row.report,
+            repeat,
+            max_steps: input.limits?.maxSteps ?? row.max_steps,
+            max_duration_ms: input.limits?.maxDurationMs ?? row.max_duration_ms,
+            status: done ? "done" : row.status,
+            time_updated: now,
+          })
+          .where(eq(AutomationTable.id, id))
+          .run()
+          .pipe(Effect.orDie)
+        yield* doorbell.open
+        return toInfo(yield* find(id))
+      }),
+      stopRun: Effect.fn("Automation.stopRun")(function* (id) {
+        const row = yield* findVisible(id)
+        if (row.run_count < 1) return yield* new InvalidError({ reason: "No run is in flight" })
+        const childID = runSessionID(row.id, row.run_count)
+        if (!(yield* sessions.active).has(childID))
+          return yield* new InvalidError({ reason: "No run is in flight" })
+        yield* sessions.interrupt(childID)
+        return toInfo(row)
       }),
       verifyWebhook: Effect.fn("Automation.verifyWebhook")(function* (id, secret) {
         const row = yield* db

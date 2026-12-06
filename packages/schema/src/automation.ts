@@ -160,6 +160,8 @@ export const Info = Schema.Struct({
   sessionID: SessionID.pipe(optional),
   /** The bot this routine belongs to, for bot routines. */
   botID: Bot.ID.pipe(optional),
+  /** Total runs allowed before the automation completes. Absent means unbounded. */
+  repeat: NonNegativeInt.pipe(optional),
   whenBusy: WhenBusy.pipe(optional),
   report: Report.pipe(optional),
   limits: Limits.pipe(optional),
@@ -241,6 +243,8 @@ export const Request = Schema.Struct({
   }),
   /** Owning bot for a bot routine. The routine runs in a hidden child session with the bot's persona and tools, and reports back to the bot's conversation. */
   botID: Bot.ID.pipe(optional),
+  /** Run at most this many times, then complete. Omit for unbounded (one-shot triggers still run once). */
+  repeat: NonNegativeInt.pipe(optional),
   whenBusy: WhenBusy.pipe(optional).annotate({
     description: 'skip (default): do not run while the bot conversation is busy. deliver: run anyway.',
   }),
@@ -282,3 +286,171 @@ export const RunInfo = Schema.Struct({
   output: Schema.String.pipe(optional),
 }).annotate({ identifier: "Automation.RunInfo" })
 export interface RunInfo extends Schema.Schema.Type<typeof RunInfo> {}
+
+export const UpdateInput = Schema.Struct({
+  name: Schema.String.check(Schema.isMinLength(1)).pipe(optional),
+  trigger: Trigger.pipe(optional),
+  prompt: Schema.String.check(Schema.isMinLength(1)).pipe(optional),
+  whenBusy: WhenBusy.pipe(optional),
+  report: Report.pipe(optional),
+  /** Null clears the repeat cap (unbounded). */
+  repeat: Schema.NullOr(NonNegativeInt).pipe(optional),
+  limits: Limits.pipe(optional),
+}).annotate({ identifier: "Automation.UpdateInput" })
+export interface UpdateInput extends Schema.Schema.Type<typeof UpdateInput> {}
+
+const compactDuration = /^(\d+(?:\.\d+)?)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|week|weeks)$/i
+const compactUnit = (unit: string) => {
+  const normalized = unit.toLowerCase()
+  if (normalized.startsWith("s")) return 1_000
+  if (normalized.startsWith("m")) return 60_000
+  if (normalized.startsWith("h")) return 3_600_000
+  if (normalized.startsWith("w")) return 604_800_000
+  return 86_400_000
+}
+
+const looseDurationMillis = (text: string): number | undefined => {
+  const words = durationMillis(text)
+  if (Option.isSome(words)) return words.value
+  const match = compactDuration.exec(text.trim())
+  if (!match) return undefined
+  const amount = Number(match[1])
+  return Number.isFinite(amount) ? amount * compactUnit(match[2] ?? "") : undefined
+}
+
+const durationText = (millis: number) => {
+  if (millis % 60_000 === 0) return `${millis / 60_000} minutes`
+  if (millis % 1_000 === 0) return `${millis / 1_000} seconds`
+  return `${millis} milliseconds`
+}
+
+const WEEKDAYS: Record<string, number> = {
+  sunday: 0,
+  sun: 0,
+  monday: 1,
+  mon: 1,
+  tuesday: 2,
+  tue: 2,
+  tues: 2,
+  wednesday: 3,
+  wed: 3,
+  thursday: 4,
+  thu: 4,
+  thur: 4,
+  thurs: 4,
+  friday: 5,
+  fri: 5,
+  saturday: 6,
+  sat: 6,
+}
+
+const naturalCron = (text: string): string | undefined => {
+  const words = text
+    .toLowerCase()
+    .replace(/^every\s+/, "")
+    .replace(/,/g, " ")
+    .replace(/\bat\b/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+  let hour: number | undefined
+  let minute = 0
+  const rest: string[] = []
+
+  for (let index = 0; index < words.length; index++) {
+    const word = words[index]!
+    if (word === "noon") {
+      hour = 12
+      continue
+    }
+    if (word === "midnight") {
+      hour = 0
+      continue
+    }
+    const match = /^(\d{1,2})(?::(\d{2}))?(am|pm)?$/.exec(word)
+    const next = words[index + 1]
+    const joined = match && next !== undefined && /^(am|pm)$/.test(next) ? `${word}${next}` : word
+    const time = /^(\d{1,2})(?::(\d{2}))?(am|pm)?$/.exec(joined)
+    if (time) {
+      let value = Number(time[1])
+      const suffix = time[3] ?? match?.[3]
+      if (suffix === "pm" && value < 12) value += 12
+      if (suffix === "am" && value === 12) value = 0
+      if (value > 23) return undefined
+      hour = value
+      minute = Number(time[2] ?? 0)
+      if (joined !== word) index++
+      continue
+    }
+    rest.push(word)
+  }
+
+  if (hour === undefined) return undefined
+
+  const days: number[] = []
+  for (const word of rest) {
+    if (word === "daily" || word === "day" || word === "every") continue
+    if (word === "weekday" || word === "weekdays") {
+      days.push(1, 2, 3, 4, 5)
+      continue
+    }
+    if (word === "weekend" || word === "weekends") {
+      days.push(0, 6)
+      continue
+    }
+    const mapped = WEEKDAYS[word]
+    if (mapped === undefined) return undefined
+    if (!days.includes(mapped)) days.push(mapped)
+  }
+
+  const dow = days.length === 0 ? "*" : days.sort((a, b) => a - b).join(",")
+  return `${minute} ${hour} * * ${dow}`
+}
+
+/**
+ * Parses a schedule phrase into a trigger: `in 30m` (one-shot), `30m`/`every 2h`
+ * (recurring), `every monday 9am`/`weekdays at 9am` (natural cron), 5-field cron,
+ * ISO timestamps, and `heartbeat 30m`. Returns undefined for anything else; the
+ * core service still validates the resulting trigger.
+ */
+export function parseScheduleText(text: string, now: number): Trigger | undefined {
+  const input = text.trim()
+  if (!input) return undefined
+
+  const heartbeat = /^heartbeat\s+(.+)$/i.exec(input)
+  if (heartbeat) {
+    const millis = looseDurationMillis(heartbeat[1]!)
+    return millis === undefined ? undefined : { type: "heartbeat", every: durationText(millis) }
+  }
+
+  const once = /^in\s+(.+)$/i.exec(input)
+  if (once) {
+    const millis = looseDurationMillis(once[1]!)
+    return millis === undefined ? undefined : { type: "at", at: new Date(now + millis).toISOString() }
+  }
+
+  const natural = naturalCron(input)
+  if (natural) return { type: "cron", cron: natural }
+
+  const recurring = /^every\s+(.+)$/i.exec(input)
+  if (recurring) {
+    const millis = looseDurationMillis(recurring[1]!)
+    if (millis !== undefined) return { type: "every", every: durationText(millis) }
+  }
+
+  const bare = looseDurationMillis(input)
+  if (bare !== undefined) return { type: "every", every: durationText(bare) }
+
+  const fields = input.split(/\s+/)
+  const fieldPattern = /^[\d*\/,-]+$/
+  const weekdayPattern = /^[A-Za-z]{3}(-[A-Za-z]{3})?$/
+  if (
+    fields.length === 5 &&
+    fields.slice(0, 4).every((field) => fieldPattern.test(field)) &&
+    (fieldPattern.test(fields[4]!) || weekdayPattern.test(fields[4]!))
+  )
+    return { type: "cron", cron: input }
+
+  if (/^\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}.*)?$/.test(input)) return { type: "at", at: input }
+
+  return undefined
+}

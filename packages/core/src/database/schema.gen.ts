@@ -62,6 +62,7 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
           \`report\` text DEFAULT 'message' NOT NULL,
           \`max_steps\` integer,
           \`max_duration_ms\` integer,
+          \`repeat\` integer,
           \`webhook_secret_hash\` text,
           \`directory\` text NOT NULL,
           \`name\` text NOT NULL,

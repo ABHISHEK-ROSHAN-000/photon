@@ -274,6 +274,10 @@ import type {
   ExperimentalAutomationRunOutput,
   ExperimentalAutomationDeleteInput,
   ExperimentalAutomationDeleteOutput,
+  ExperimentalAutomationUpdateInput,
+  ExperimentalAutomationUpdateOutput,
+  ExperimentalAutomationStopInput,
+  ExperimentalAutomationStopOutput,
   ExperimentalAutomationRunsInput,
   ExperimentalAutomationRunsOutput,
   ExperimentalAutomationWebhookInput,
@@ -1781,6 +1785,7 @@ const EndpointExperimentalAutomationCreate =
           action: input["action"],
           expires: input["expires"],
           botID: input["botID"],
+          repeat: input["repeat"],
           whenBusy: input["whenBusy"],
           report: input["report"],
           limits: input["limits"],
@@ -1843,6 +1848,35 @@ const EndpointExperimentalAutomationDelete =
     preserveEffect<ExperimentalAutomationDeleteOutput>()(
       raw["automation.delete"]({ params: { automationID: input["automationID"] } }).pipe(
         Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalAutomationUpdate =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalAutomationUpdateInput) =>
+    preserveEffect<ExperimentalAutomationUpdateOutput>()(
+      raw["automation.update"]({
+        params: { automationID: input["automationID"] },
+        payload: {
+          name: input["name"],
+          trigger: input["trigger"],
+          prompt: input["prompt"],
+          whenBusy: input["whenBusy"],
+          report: input["report"],
+          repeat: input["repeat"],
+          limits: input["limits"],
+        },
+      }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalAutomationStop =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalAutomationStopInput) =>
+    preserveEffect<ExperimentalAutomationStopOutput>()(
+      raw["automation.stop"]({ params: { automationID: input["automationID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
       ),
     )
 
@@ -2311,6 +2345,8 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     resume: EndpointExperimentalAutomationResume(raw),
     run: EndpointExperimentalAutomationRun(raw),
     delete: EndpointExperimentalAutomationDelete(raw),
+    update: EndpointExperimentalAutomationUpdate(raw),
+    stop: EndpointExperimentalAutomationStop(raw),
     runs: EndpointExperimentalAutomationRuns(raw),
     webhook: EndpointExperimentalAutomationWebhook(raw),
   },

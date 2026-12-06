@@ -795,6 +795,24 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
             automationID: Argument.String("automationID").pipe(Argument.withDescription("Routine ID")),
           },
         }),
+        Spec.make("edit", {
+          description: "Edit a routine's name, schedule, or prompt",
+          params: {
+            automationID: Argument.String("automationID").pipe(Argument.withDescription("Routine ID")),
+            name: Flag.String("name").pipe(Flag.withDescription("New name"), Flag.optional),
+            schedule: Flag.String("schedule").pipe(
+              Flag.withDescription('New schedule in plain words, e.g. "every monday 9am" or "in 30m"'),
+              Flag.optional,
+            ),
+            prompt: Flag.String("prompt").pipe(Flag.withDescription("New prompt text"), Flag.optional),
+          },
+        }),
+        Spec.make("stop", {
+          description: "Stop a routine's in-flight run",
+          params: {
+            automationID: Argument.String("automationID").pipe(Argument.withDescription("Routine ID")),
+          },
+        }),
       ],
     }),
     Spec.make("connect", { description: "Connect Photon to Google and other services" }),

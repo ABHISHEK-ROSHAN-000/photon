@@ -25,6 +25,22 @@ export function triggerTimeSpan(row: AutomationInfo, label: string): { before: s
   }
 }
 
+/** The schedule as words a person (or the schedule parser) can read back. */
+export function triggerWords(trigger: AutomationInfo["trigger"]): string {
+  switch (trigger.type) {
+    case "at":
+      return trigger.at
+    case "every":
+      return `every ${trigger.every}`
+    case "heartbeat":
+      return `heartbeat ${trigger.every}`
+    case "cron":
+      return trigger.cron
+    case "event":
+      return ""
+  }
+}
+
 export function triggerLabel(row: AutomationInfo, language: Language) {
   const trigger = row.trigger
 

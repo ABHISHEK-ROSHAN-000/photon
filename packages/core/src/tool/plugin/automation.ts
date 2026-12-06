@@ -2,7 +2,9 @@ export * as AutomationTools from "./automation.js"
 
 import { ToolFailure } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
-import { optional } from "@opencode/schema/schema"
+import { isRunSession, parseScheduleText } from "@opencode/schema/automation"
+import { Bot } from "@opencode/schema/bot"
+import { NonNegativeInt, optional } from "@opencode/schema/schema"
 import { absurd, DateTime, Effect, Option, Schema } from "effect"
 import { Automation } from "../../automation.js"
 import { Config } from "../../config.js"
@@ -41,6 +43,33 @@ export const IDInput = Schema.Struct({
 })
 
 const RemoveOutput = Schema.Struct({ id: Automation.ID, removed: Schema.Boolean })
+
+const RoutineInput = Schema.Struct({
+  action: Schema.Literals(["create", "list", "update", "pause", "resume", "run", "stop", "remove", "runs"]).annotate({
+    description: "create and list its routines, update/pause/resume/run/stop/remove one by id, or read one routine's run history with runs.",
+  }),
+  id: Automation.ID.pipe(optional).annotate({ description: "Routine id from action=list. Required except for create/list." }),
+  name: Schema.String.pipe(optional),
+  schedule: Schema.String.pipe(optional).annotate({
+    description:
+      'Schedule in plain words: "every monday 9am", "weekdays at 9am", "every 2h", "in 30m" (once), "30m" (recurring), "heartbeat 30m" (recurring, only while you are idle), a 5-field cron expression, or an ISO timestamp.',
+  }),
+  prompt: Schema.String.pipe(optional).annotate({
+    description: "Self-contained task for the future run. Runs cannot ask questions, so include everything needed.",
+  }),
+  repeat: NonNegativeInt.pipe(optional).annotate({ description: "Maximum number of runs, then the routine completes. Omit for unbounded." }),
+  whenBusy: Automation.WhenBusy.pipe(optional),
+  report: Automation.Report.pipe(optional),
+  maxSteps: NonNegativeInt.pipe(optional),
+  maxDurationMs: NonNegativeInt.pipe(optional),
+})
+
+const RoutineOutput = Schema.Struct({
+  message: Schema.String,
+  routine: View.pipe(optional),
+  routines: Schema.Array(View).pipe(optional),
+  runs: Schema.Array(Automation.RunInfo).pipe(optional),
+})
 
 export const Plugin = {
   id: "opencode.tool.automation",
@@ -157,6 +186,136 @@ export const Plugin = {
               Effect.as({ output: { id: input.id, removed: true }, content: `Deleted automation ${input.id}.` }),
               Effect.mapError(failure),
             ),
+        })
+        editor.add({
+          name: "routine",
+          description:
+            "Manage this bot's routines with one tool. action='create' schedules a self-contained prompt in plain words ('every monday 9am', 'in 30m', 'every 2h'); 'list' shows routines with status, next run, and last result; 'update' changes name/schedule/prompt/behavior; 'pause'/'resume'/'run'/'stop'/'remove' act on one routine by id (always list first — never guess ids); 'runs' reads a routine's execution history (outcome and output per run). Routine runs execute in a fresh hidden session with your persona and tools, cannot ask questions, and report back to this conversation as <routine-result>. Routines created from a bot session automatically belong to that bot.",
+          input: RoutineInput,
+          output: RoutineOutput,
+          options: { codemode: true },
+          execute: (input, context) =>
+            Effect.gen(function* () {
+              if (isRunSession(context.sessionID)) {
+                return yield* new ToolFailure({ message: "Routines cannot create or manage other routines" })
+              }
+              const session = yield* caller(context.sessionID)
+              const botIDRaw = session.metadata?.botID
+              const botID = typeof botIDRaw === "string" && botIDRaw.startsWith("bot_") ? Bot.ID.make(botIDRaw) : undefined
+              const limits = {
+                ...(input.maxSteps === undefined ? {} : { maxSteps: input.maxSteps }),
+                ...(input.maxDurationMs === undefined ? {} : { maxDurationMs: input.maxDurationMs }),
+              }
+              const id = input.id
+
+              switch (input.action) {
+                case "create": {
+                  if (!input.schedule || !input.prompt) {
+                    return yield* new ToolFailure({ message: "create requires both schedule and prompt" })
+                  }
+                  const trigger = parseScheduleText(input.schedule, Date.now())
+                  if (!trigger) {
+                    return yield* new ToolFailure({
+                      message: `Could not parse schedule "${input.schedule}". Use forms like "every monday 9am", "in 30m", "every 2h", or cron "0 9 * * *".`,
+                    })
+                  }
+                  const info = yield* automations.create(
+                    {
+                      name: input.name ?? input.prompt.slice(0, 48),
+                      ...(botID ? { botID } : {}),
+                      sessionID: context.sessionID,
+                      trigger,
+                      action: { type: "prompt", prompt: input.prompt, to: { session: context.sessionID } },
+                      whenBusy: input.whenBusy,
+                      report: input.report,
+                      repeat: input.repeat,
+                      limits: Object.keys(limits).length ? limits : undefined,
+                    },
+                    Permission.invocation(context),
+                  )
+                  const view = toView(info)
+                  return { output: { message: `Created: ${summary(view)}`, routine: view }, content: `Created: ${summary(view)}` }
+                }
+                case "list": {
+                  const rows = yield* automations.list(botID ? { botID } : { projectID: session.projectID })
+                  const views = rows.map(toView)
+                  return {
+                    output: { message: `${views.length} routine(s)`, routines: views },
+                    content: views.length ? views.map(summary).join("\n") : "No routines.",
+                  }
+                }
+                case "update": {
+                  if (!id) return yield* new ToolFailure({ message: `${input.action} requires id — list routines first` })
+                  yield* owned(id, context.sessionID)
+                  const trigger = input.schedule ? parseScheduleText(input.schedule, Date.now()) : undefined
+                  if (input.schedule && !trigger) {
+                    return yield* new ToolFailure({
+                      message: `Could not parse schedule "${input.schedule}". Use forms like "every monday 9am", "in 30m", "every 2h", or cron "0 9 * * *".`,
+                    })
+                  }
+                  const info = yield* automations.update(id, {
+                    name: input.name,
+                    prompt: input.prompt,
+                    trigger,
+                    whenBusy: input.whenBusy,
+                    report: input.report,
+                    repeat: input.repeat,
+                    limits: Object.keys(limits).length ? limits : undefined,
+                  })
+                  const view = toView(info)
+                  return { output: { message: `Updated: ${summary(view)}`, routine: view }, content: `Updated: ${summary(view)}` }
+                }
+                case "pause": {
+                  if (!id) return yield* new ToolFailure({ message: `${input.action} requires id — list routines first` })
+                  yield* owned(id, context.sessionID)
+                  const view = toView(yield* automations.pause(id))
+                  return { output: { message: `Paused: ${summary(view)}`, routine: view }, content: `Paused: ${summary(view)}` }
+                }
+                case "resume": {
+                  if (!id) return yield* new ToolFailure({ message: `${input.action} requires id — list routines first` })
+                  yield* owned(id, context.sessionID)
+                  const view = toView(yield* automations.resume(id))
+                  return { output: { message: `Resumed: ${summary(view)}`, routine: view }, content: `Resumed: ${summary(view)}` }
+                }
+                case "run": {
+                  if (!id) return yield* new ToolFailure({ message: `${input.action} requires id — list routines first` })
+                  yield* owned(id, context.sessionID)
+                  const view = toView(yield* automations.runNow(id))
+                  return { output: { message: `Started: ${summary(view)}`, routine: view }, content: `Started: ${summary(view)}` }
+                }
+                case "stop": {
+                  if (!id) return yield* new ToolFailure({ message: `${input.action} requires id — list routines first` })
+                  yield* owned(id, context.sessionID)
+                  const view = toView(yield* automations.stopRun(id))
+                  return { output: { message: `Stopped run: ${summary(view)}`, routine: view }, content: `Stopped run: ${summary(view)}` }
+                }
+                case "remove": {
+                  if (!id) return yield* new ToolFailure({ message: `${input.action} requires id — list routines first` })
+                  yield* owned(id, context.sessionID)
+                  yield* automations.remove(id)
+                  return {
+                    output: { message: `Deleted automation ${id}.` },
+                    content: `Deleted automation ${id}.`,
+                  }
+                }
+                case "runs": {
+                  if (!id) return yield* new ToolFailure({ message: `${input.action} requires id — list routines first` })
+                  yield* owned(id, context.sessionID)
+                  const runs = yield* automations.runs(id)
+                  return {
+                    output: { message: `${runs.length} run(s)`, runs },
+                    content: runs.length
+                      ? runs
+                          .map(
+                            (run) =>
+                              `#${run.runNumber} ${run.outcome} ${DateTime.formatIso(run.startedAt)}${run.output ? ` — ${clip(run.output)}` : ""}`,
+                          )
+                          .join("\n")
+                      : "No runs yet.",
+                  }
+                }
+              }
+            }).pipe(Effect.mapError(failure)),
         })
       })
       .pipe(Effect.orDie)
