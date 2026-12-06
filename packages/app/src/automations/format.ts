@@ -33,6 +33,8 @@ export function triggerLabel(row: AutomationInfo, language: Language) {
       return language.t("automations.trigger.at", { date: wallClock(trigger.at, row, language) })
     case "every":
       return language.t("automations.trigger.every", { interval: trigger.every.replace(/^1 /, "") })
+    case "heartbeat":
+      return language.t("automations.trigger.heartbeat", { interval: trigger.every.replace(/^1 /, "") })
     case "cron":
       return describeCron(trigger.cron, language) ?? trigger.cron
     case "event":

@@ -2,6 +2,7 @@ export * as Automation from "./automation.js"
 
 import { Duration, Option, Schema } from "effect"
 import { Agent } from "./agent.js"
+import { Bot } from "./bot.js"
 import { ascending } from "./identifier.js"
 import { ProjectID } from "./project-id.js"
 import { DateTimeUtcFromMillis, NonNegativeInt, optional, statics } from "./schema.js"
@@ -59,7 +60,13 @@ export const Event = Schema.Struct({
 }).annotate({ identifier: "Automation.Trigger.Event" })
 export interface Event extends Schema.Schema.Type<typeof Event> {}
 
-export const Trigger = Schema.Union([At, Every, Cron, Event]).pipe(
+/** Runs every interval (at least 60 seconds), but only while the owning bot's conversation is idle. */
+export const Heartbeat = Schema.Struct({ type: Schema.tag("heartbeat"), every: DurationString, ...zone }).annotate({
+  identifier: "Automation.Trigger.Heartbeat",
+})
+export interface Heartbeat extends Schema.Schema.Type<typeof Heartbeat> {}
+
+export const Trigger = Schema.Union([At, Every, Cron, Event, Heartbeat]).pipe(
   Schema.toTaggedUnion("type"),
   Schema.annotate({ identifier: "Automation.Trigger" }),
 )
@@ -130,12 +137,34 @@ export const Outcome = Schema.Literals(["fired", "late", "skipped", "disabled", 
 })
 export type Outcome = typeof Outcome.Type
 
+/** What a bot routine does when the bot's conversation is already working. */
+export const WhenBusy = Schema.Literals(["skip", "deliver"]).annotate({ identifier: "Automation.WhenBusy" })
+export type WhenBusy = typeof WhenBusy.Type
+
+/** Whether a bot routine posts its result into the bot's conversation. */
+export const Report = Schema.Literals(["message", "silent"]).annotate({ identifier: "Automation.Report" })
+export type Report = typeof Report.Type
+
+/** Per-run ceilings for a bot routine. Exceeding either interrupts the child session. */
+export const Limits = Schema.Struct({
+  maxSteps: NonNegativeInt.pipe(optional),
+  maxDurationMs: NonNegativeInt.pipe(optional),
+}).annotate({ identifier: "Automation.Limits" })
+export interface Limits extends Schema.Schema.Type<typeof Limits> {}
+
 export const Info = Schema.Struct({
   id: ID,
   name: Schema.String,
   projectID: ProjectID,
   /** The Session that created it, if any. Deleting that Session does not delete the automation. */
   sessionID: SessionID.pipe(optional),
+  /** The bot this routine belongs to, for bot routines. */
+  botID: Bot.ID.pipe(optional),
+  whenBusy: WhenBusy.pipe(optional),
+  report: Report.pipe(optional),
+  limits: Limits.pipe(optional),
+  /** Bearer secret for the webhook trigger. Only present on the create response; never stored or returned afterwards. */
+  webhookSecret: Schema.String.pipe(optional),
   directory: Schema.String,
   trigger: Trigger,
   tz: Schema.String,
@@ -210,6 +239,15 @@ export const Request = Schema.Struct({
   expires: Schema.String.pipe(optional).annotate({
     description: 'When it stops for good: an instant, a wall-clock time in tz, or "in 8 hours".',
   }),
+  /** Owning bot for a bot routine. The routine runs in a hidden child session with the bot's persona and tools, and reports back to the bot's conversation. */
+  botID: Bot.ID.pipe(optional),
+  whenBusy: WhenBusy.pipe(optional).annotate({
+    description: 'skip (default): do not run while the bot conversation is busy. deliver: run anyway.',
+  }),
+  report: Report.pipe(optional).annotate({
+    description: 'message (default for bot routines): post a <routine-result> into the bot conversation. silent: record only.',
+  }),
+  limits: Limits.pipe(optional),
 }).annotate({ identifier: "Automation.Request" })
 export interface Request extends Schema.Schema.Type<typeof Request> {}
 
@@ -222,3 +260,25 @@ export const CreateInput = Schema.Struct({
   ...Request.fields,
 }).annotate({ identifier: "Automation.CreateInput" })
 export interface CreateInput extends Schema.Schema.Type<typeof CreateInput> {}
+
+export const RunID = Schema.String.check(Schema.isStartingWith("run_")).pipe(
+  Schema.brand("Automation.RunID"),
+  Schema.annotate({ identifier: "Automation.RunID" }),
+  statics((schema) => ({
+    create: () => schema.make("run_" + ascending()),
+  })),
+)
+export type RunID = typeof RunID.Type
+
+/** One recorded execution of an automation. */
+export const RunInfo = Schema.Struct({
+  id: RunID,
+  automationID: ID,
+  runNumber: NonNegativeInt,
+  sessionID: SessionID.pipe(optional),
+  startedAt: DateTimeUtcFromMillis,
+  finishedAt: DateTimeUtcFromMillis.pipe(optional),
+  outcome: Outcome,
+  output: Schema.String.pipe(optional),
+}).annotate({ identifier: "Automation.RunInfo" })
+export interface RunInfo extends Schema.Schema.Type<typeof RunInfo> {}

@@ -7,6 +7,9 @@ import { Agent } from "@opencode/core/agent"
 import { App } from "@opencode/core/app"
 import { Automation } from "@opencode/core/automation"
 import { AutomationTable } from "@opencode/core/automation/sql"
+import { Bot } from "@opencode/schema/bot"
+import { BotTable } from "@opencode/core/bot/sql"
+import { runSessionID } from "@opencode/schema/automation"
 import { Database } from "@opencode/core/database/database"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Environment } from "@opencode/core/environment/index"
@@ -57,12 +60,13 @@ const toggleDirectory = "/toggle"
 const missingDirectory = "/missing"
 
 const wakes: Session.ID[] = []
+const activeSessions = new Set<Session.ID>()
 /** Runs inside the next wake, which happens while an automation is running. */
 let duringWake: Effect.Effect<void> = Effect.void
 const execution = Layer.succeed(
   SessionExecution.Service,
   SessionExecution.Service.of({
-    active: Effect.sync(() => new Set()),
+    active: Effect.sync(() => new Set(activeSessions)),
     isActive: () => Effect.succeed(false),
     resume: () => Effect.void,
     interrupt: () => Effect.succeed(false),
@@ -323,6 +327,7 @@ const setup = (directory = enabledDirectory) =>
   Effect.gen(function* () {
     yield* insertSession(sessionID, directory)
     wakes.length = 0
+    activeSessions.clear()
     duringWake = Effect.void
     toggle.on = false
     toggle.reads = 0
@@ -2204,4 +2209,128 @@ describe("Automation", () => {
       }),
     )
   })
+})
+
+describe("Bot routines", () => {
+  const botID = Bot.ID.make("bot_routine_test_00000001")
+  const botSessionID = Session.ID.make("ses_bot_routine")
+
+  const setupBot = (status: "active" | "paused" = "active") =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const sessions = yield* Session.Service
+      yield* sessions.create({
+        id: botSessionID,
+        location: { directory: AbsolutePath.make(enabledDirectory) },
+        agent: Agent.ID.make("bot"),
+        title: "Chief",
+        metadata: { botID },
+      })
+      const { db } = yield* Database.Service
+      yield* db
+        .insert(BotTable)
+        .values({
+          id: botID,
+          name: "Chief",
+          tool_preset: "standard",
+          tools: [],
+          permissions: [],
+          workspace: enabledDirectory,
+          primary: true,
+          session_id: botSessionID,
+          archived_sessions: [],
+          delegation_depth: 0,
+          status,
+        })
+        .onConflictDoNothing()
+        .run()
+        .pipe(Effect.orDie)
+      return automations
+    })
+
+  const createRoutine = (automations: Automation.Interface, trigger: Automation.Trigger = every("5 minutes")) =>
+    automations.create({
+      name: "Morning brief",
+      botID,
+      sessionID: botSessionID,
+      trigger,
+      action: prompt("Collect updates and summarise them for the user."),
+    })
+
+  it.effect("fires in a hidden child session and reports back to the bot conversation", () =>
+    Effect.gen(function* () {
+      const automations = yield* setupBot()
+      const sessions = yield* Session.Service
+      const automation = yield* createRoutine(automations)
+      expect(automation.botID).toBe(botID)
+      expect(automation.webhookSecret).toBeDefined()
+      expect(yield* automations.get(automation.id)).not.toHaveProperty("webhookSecret")
+      expect((yield* automations.list({ botID })).map((row) => row.id)).toEqual([automation.id])
+
+      yield* TestClock.adjust("5 minutes")
+      yield* automations.tick
+      yield* Effect.repeat(Effect.yieldNow, { times: 20 })
+
+      const child = yield* sessions.get(runSessionID(automation.id, 1))
+      expect(child.parentID).toBe(botSessionID)
+      expect(child.agent).toBe(Agent.ID.make("bot"))
+      expect(child.metadata?.botID).toBe(botID)
+
+      const rows = yield* pending
+      expect(rows.map((row) => row.sessionID)).toContain(child.id)
+      expect(rows.map((row) => row.sessionID)).toContain(botSessionID)
+
+      const runs = yield* automations.runs(automation.id)
+      expect(runs).toHaveLength(1)
+      expect(runs[0]).toMatchObject({ runNumber: 1, outcome: "fired", sessionID: child.id })
+      expect(yield* automations.get(automation.id)).toMatchObject({ runCount: 1 })
+    }),
+  )
+
+  it.effect("skips while the bot is paused or busy, and heartbeat only fires while idle", () =>
+    Effect.gen(function* () {
+      const automations = yield* setupBot()
+      const heartbeat = yield* createRoutine(automations, { type: "heartbeat", every: "5 minutes" })
+      yield* automations.pause(heartbeat.id)
+      yield* automations.resume(heartbeat.id)
+
+      activeSessions.add(botSessionID)
+      yield* TestClock.adjust("5 minutes")
+      yield* automations.tick
+      yield* Effect.repeat(Effect.yieldNow, { times: 10 })
+      expect(yield* automations.get(heartbeat.id)).toMatchObject({ runCount: 0, lastOutcome: "skipped" })
+
+      activeSessions.delete(botSessionID)
+      yield* TestClock.adjust("5 minutes")
+      yield* automations.tick
+      yield* Effect.repeat(Effect.yieldNow, { times: 20 })
+      expect(yield* automations.get(heartbeat.id)).toMatchObject({ runCount: 1 })
+    }),
+  )
+
+  it.effect("catches up exactly once after downtime", () =>
+    Effect.gen(function* () {
+      const automations = yield* setupBot()
+      const automation = yield* createRoutine(automations)
+      yield* TestClock.adjust("3 hours")
+      yield* automations.tick
+      yield* Effect.repeat(Effect.yieldNow, { times: 20 })
+      expect(yield* automations.get(automation.id)).toMatchObject({ runCount: 1 })
+      expect(yield* automations.runs(automation.id)).toHaveLength(1)
+    }),
+  )
+
+  it.effect("verifies webhook secrets and fires on a valid secret only", () =>
+    Effect.gen(function* () {
+      const automations = yield* setupBot()
+      const automation = yield* createRoutine(automations)
+      expect(automation.webhookSecret).toBeDefined()
+      expect(yield* automations.verifyWebhook(automation.id, automation.webhookSecret!)).toBe(true)
+      expect(yield* automations.verifyWebhook(automation.id, "wrong-secret-value")).toBe(false)
+
+      yield* automations.fireWebhook(automation.id)
+      yield* Effect.repeat(Effect.yieldNow, { times: 20 })
+      expect(yield* automations.get(automation.id)).toMatchObject({ runCount: 1 })
+    }),
+  )
 })

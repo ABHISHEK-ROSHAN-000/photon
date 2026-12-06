@@ -4,6 +4,7 @@ import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { isRecord } from "@opencode/util/record"
 import path from "node:path"
 import { Context, Deferred, Effect, Layer, Option, Schema, Scope, Stream } from "effect"
+import { Automation } from "@opencode/schema/automation"
 import { Bot } from "@opencode/schema/bot"
 import { Permission } from "@opencode/schema/permission"
 import type { Tool } from "@opencode/schema/tool"
@@ -262,6 +263,11 @@ const layer = Layer.effect(
       const base = yield* configured(input.sessionID, input.agent)
       if (PermissionPolicy.evaluateAll(base, input.action, input.resources, options) === "deny")
         return { effect: "deny" as const, policy: base }
+      // Automation run sessions are unattended: shell is always denied there, and any
+      // other ask is denied below instead of parking as an unanswerable prompt.
+      const runSession = Automation.isRunSession(input.sessionID)
+      if (runSession && input.action === "shell")
+        return { effect: "deny" as const, policy: base, message: "Shell commands are not available in unattended runs" }
       const policy = ManagedPolicy.toolPolicy(statements, input, options)
       if (policy?.effect === "deny") return { effect: "deny" as const, message: policy.message, policy: base }
       const saveDenied = ManagedPolicy.saveDenied(statements, input, options)
@@ -276,7 +282,9 @@ const layer = Layer.effect(
         source: row(input.source),
         effect,
       })
-      const unattended = yield* Unattended
+      const unattended =
+        (yield* Unattended) ??
+        (runSession ? [{ action: "*", resource: "*", effect: "deny" as const }] : undefined)
       if (event.effect !== "deny" && policy?.effect === "ask") {
         if (unattended === undefined)
           return { effect: "ask" as const, message: event.message, policy: effective, required: true }

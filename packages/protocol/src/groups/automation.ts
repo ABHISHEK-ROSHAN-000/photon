@@ -1,4 +1,5 @@
 import { Automation } from "@opencode/schema/automation"
+import { Bot } from "@opencode/schema/bot"
 import { Session } from "@opencode/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -22,6 +23,7 @@ export type CreatePayload = typeof CreatePayload.Type
 
 export const ListQuery = Schema.Struct({
   sessionID: Session.ID.pipe(Schema.optional).annotate({ description: "Only automations created by this Session." }),
+  botID: Bot.ID.pipe(Schema.optional).annotate({ description: "Only routines owned by this bot." }),
   directory: Schema.String.pipe(Schema.optional).annotate({
     description: "Only automations in the project that owns this directory.",
   }),
@@ -83,4 +85,30 @@ export const AutomationEndpoints = [
     success: HttpApiSchema.NoContent,
     error: errors,
   }).annotateMerge(annotations("delete", "Delete automation", "Delete an automation.")),
+  HttpApiEndpoint.get("automation.runs", "/api/experimental/automation/:automationID/runs", {
+    params,
+    success: Schema.Struct({ data: Schema.Array(Automation.RunInfo) }),
+    error: errors,
+  }).annotateMerge(annotations("runs", "List automation runs", "List recorded executions of an automation, newest first.")),
+  HttpApiEndpoint.post("automation.webhook", "/api/experimental/automation/:automationID/webhook", {
+    params,
+    payload: Schema.optional(Schema.Json),
+    success: Schema.Struct({ data: Automation.Info }),
+    error: [...errors, InvalidRequestError],
+  }).annotateMerge(
+    annotations(
+      "webhook",
+      "Fire automation webhook",
+      "Run an automation now when called with its per-routine bearer secret in the Authorization header (Bearer <secret>). This route does not use the server password; the handler verifies the secret before running anything.",
+    ),
+  ),
 ] as const
+
+/** Route pattern shared with the authorization bypass for webhook calls. */
+export const AUTOMATION_WEBHOOK_PATH = "/api/experimental/automation/:automationID/webhook"
+
+const AUTOMATION_WEBHOOK_URL = /^\/api\/experimental\/automation\/[^/]+\/webhook$/
+
+export function hasAutomationWebhookURL(url: URL) {
+  return AUTOMATION_WEBHOOK_URL.test(url.pathname)
+}

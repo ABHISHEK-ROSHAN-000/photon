@@ -1001,6 +1001,43 @@ describe("Permission", () => {
     }),
   )
 
+  it.effect("denies shell and asks outright in unattended run sessions", () =>
+    Effect.gen(function* () {
+      yield* setup([{ action: "*", resource: "*", effect: "allow" }])
+      const runID = Session.ID.make("ses_aut_run_1")
+      const { db } = yield* Database.Service
+      yield* db
+        .insert(SessionTable)
+        .values({
+          id: runID,
+          project_id: Project.ID.global,
+          slug: "test-run",
+          directory: "/project",
+          title: "run",
+          version: "test",
+          agent: Agent.ID.make("test"),
+        })
+        .onConflictDoNothing()
+        .run()
+        .pipe(Effect.orDie)
+
+      const service = yield* Permission.Service
+      // Even with an allow-all agent rule, shell never runs unattended.
+      const shell = yield* service
+        .assert({ sessionID: runID, action: "shell", resources: ["echo hi"] })
+        .pipe(Effect.flip)
+      expect(shell).toBeInstanceOf(Permission.BlockedError)
+
+      // An ask in a run session is denied instead of parking for an answer that cannot come.
+      yield* setRules([])
+      const read = yield* service
+        .assert({ sessionID: runID, action: "read", resources: ["src/index.ts"] })
+        .pipe(Effect.flip)
+      expect(read).toBeInstanceOf(Permission.BlockedError)
+      expect(yield* service.list()).toEqual([])
+    }),
+  )
+
   it.effect("edits saved approvals and enforces the edited rule", () =>
     Effect.gen(function* () {
       yield* setup()

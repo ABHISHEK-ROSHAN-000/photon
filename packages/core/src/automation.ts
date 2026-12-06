@@ -1,6 +1,6 @@
 export * as Automation from "./automation.js"
 
-import { randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto"
 import os from "node:os"
 import path from "node:path"
 import { isDeepStrictEqual } from "node:util"
@@ -36,11 +36,14 @@ import {
   Info,
   Outcome,
   Request,
+  RunID,
+  RunInfo,
   runSessionID,
   Status,
   Target,
   Trigger,
 } from "@opencode/schema/automation"
+import { Bot } from "@opencode/schema/bot"
 import type { ProjectID } from "@opencode/schema/project-id"
 import { AbsolutePath } from "@opencode/schema/schema"
 import { Agent } from "./agent.js"
@@ -48,7 +51,8 @@ import { type Invocation, matchesAuthor } from "./automation/author.js"
 import { AutomationCode } from "./automation/code.js"
 import { AutomationEvent } from "./automation/event.js"
 import { AutomationShell } from "./automation/shell.js"
-import { AutomationTable } from "./automation/sql.js"
+import { AutomationRunTable, AutomationTable } from "./automation/sql.js"
+import { BotTable } from "./bot/sql.js"
 import { Config } from "./config.js"
 import { Database } from "./database/database.js"
 import { FileSystem } from "./filesystem.js"
@@ -67,7 +71,7 @@ import { SessionInboxTable } from "./session/sql.js"
 import { SubagentDepth } from "./session/subagent-depth.js"
 import { ShellResult } from "./shell/result.js"
 
-export { Action, ActionInput, CreateInput, ID, Info, Outcome, Request, Status, Target, Trigger }
+export { Action, ActionInput, CreateInput, ID, Info, Outcome, Request, RunID, RunInfo, Status, Target, Trigger }
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Automation.NotFoundError", {
   automationID: ID,
@@ -93,10 +97,14 @@ export class DisabledError extends Schema.TaggedError<DisabledError>()("Automati
 
 export interface ListInput {
   readonly sessionID?: SessionSchema.ID
+  readonly botID?: Bot.ID
   readonly projectID?: ProjectID
   /** Only automations in the project that owns this absolute directory, or that ran in it. */
   readonly directory?: string
 }
+
+const BOT_AGENT_ID = Agent.ID.make("bot")
+const DEFAULT_ROUTINE_TIMEOUT_MS = 30 * 60_000
 
 export interface Interface {
   readonly create: (
@@ -117,6 +125,12 @@ export interface Interface {
   readonly resume: (id: ID) => Effect.Effect<Info, NotFoundError | DisabledError>
   /** Runs an active timer automation once now, leaving its schedule as it was. Event watches can't run now. */
   readonly runNow: (id: ID) => Effect.Effect<Info, NotFoundError | DisabledError | InvalidError>
+  /** Recorded executions, newest first (at most 50). */
+  readonly runs: (id: ID) => Effect.Effect<RunInfo[], NotFoundError | DisabledError>
+  /** Constant-time check of a webhook bearer secret against the stored hash. */
+  readonly verifyWebhook: (id: ID, secret: string) => Effect.Effect<boolean, NotFoundError>
+  /** Fires an automation from its webhook (secret already verified by the caller). */
+  readonly fireWebhook: (id: ID) => Effect.Effect<Info, NotFoundError | DisabledError | InvalidError>
   readonly remove: (id: ID) => Effect.Effect<void, NotFoundError | DisabledError>
   /** Whether automations are enabled in the config of `directory`. */
   readonly enabled: (directory: string) => Effect.Effect<boolean, FileSystem.DirectoryNotFoundError>
@@ -200,6 +214,7 @@ const following = (row: Pick<Row, "trigger" | "tz" | "next_due_at">, now: number
     case "at":
     case "event":
       return undefined
+    case "heartbeat":
     case "every": {
       // Keep the phase: skip every missed slot rather than running them in a burst.
       const every = millis(trigger.every)
@@ -228,6 +243,17 @@ const toInfo = (row: Row): Info => ({
   name: row.name,
   projectID: row.project_id,
   sessionID: row.session_id ?? undefined,
+  ...(row.bot_id ? { botID: Bot.ID.make(row.bot_id) } : {}),
+  whenBusy: row.when_busy,
+  report: row.report,
+  ...(row.max_steps === null && row.max_duration_ms === null
+    ? {}
+    : {
+        limits: {
+          ...(row.max_steps === null ? {} : { maxSteps: row.max_steps }),
+          ...(row.max_duration_ms === null ? {} : { maxDurationMs: row.max_duration_ms }),
+        },
+      }),
   directory: row.directory,
   trigger: row.trigger,
   tz: row.tz,
@@ -241,6 +267,17 @@ const toInfo = (row: Row): Info => ({
   lastOutput: row.last_output ?? undefined,
   state: row.state ?? undefined,
   time: { created: DateTime.makeUnsafe(row.time_created), updated: DateTime.makeUnsafe(row.time_updated) },
+})
+
+const toRunInfo = (row: typeof AutomationRunTable.$inferSelect): RunInfo => ({
+  id: row.id,
+  automationID: row.automation_id,
+  runNumber: row.run_number,
+  sessionID: row.session_id ?? undefined,
+  startedAt: DateTime.makeUnsafe(row.started_at),
+  finishedAt: row.finished_at === null ? undefined : DateTime.makeUnsafe(row.finished_at),
+  outcome: row.outcome,
+  output: row.output ?? undefined,
 })
 
 const layer = Layer.effect(
@@ -356,19 +393,41 @@ const layer = Layer.effect(
      * run twice. A pause that landed meanwhile wins too, except with `evenIfPaused`, for a run that already happened:
      * that is still counted, and the automation stays paused unless the run was its last.
      */
-    const settle = (row: Row, values: Partial<Row>, options?: { readonly evenIfPaused: boolean }) =>
-      db
-        .update(AutomationTable)
-        .set(values)
-        .where(
-          and(
-            eq(AutomationTable.id, row.id),
-            eq(AutomationTable.run_count, row.run_count),
-            options?.evenIfPaused ? ne(AutomationTable.status, "done") : eq(AutomationTable.status, "active"),
-          ),
-        )
-        .run()
-        .pipe(Effect.orDie)
+    const settle = (row: Row, values: Partial<Row>, options?: { readonly evenIfPaused: boolean; readonly sessionID?: SessionSchema.ID }) =>
+      Effect.gen(function* () {
+        const updated = yield* db
+          .update(AutomationTable)
+          .set(values)
+          .where(
+            and(
+              eq(AutomationTable.id, row.id),
+              eq(AutomationTable.run_count, row.run_count),
+              options?.evenIfPaused ? ne(AutomationTable.status, "done") : eq(AutomationTable.status, "active"),
+            ),
+          )
+          .returning({ id: AutomationTable.id })
+          .all()
+          .pipe(Effect.orDie)
+        // A settle that actually counted a run also records it in run history. Skips that
+        // leave run_count untouched (coalesced/busy beats) are not runs and get no row.
+        if (updated.length === 0 || values.run_count === undefined) return
+        const started = values.last_run_at ?? values.time_updated ?? (yield* Clock.currentTimeMillis)
+        yield* db
+          .insert(AutomationRunTable)
+          .values({
+            id: RunID.create(),
+            automation_id: row.id,
+            run_number: values.run_count,
+            session_id: options?.sessionID ?? row.session_id,
+            started_at: started,
+            finished_at: started,
+            outcome: values.last_outcome ?? "fired",
+            output: values.last_output ?? undefined,
+          })
+          .onConflictDoNothing()
+          .run()
+          .pipe(Effect.orDie)
+      })
 
     const pauseWith = (row: Row, now: number, reason: string) =>
       settle(
@@ -530,10 +589,189 @@ const layer = Layer.effect(
       )
     })
 
+    /**
+     * Watches a bot routine's child session to completion (or a limit), records the run's
+     * final outcome/output, and posts the result back into the bot's conversation.
+     */
+    const watchRoutine = Effect.fnUntraced(function* (
+      row: Row,
+      childID: SessionSchema.ID,
+      run: number,
+      botID: Bot.ID,
+    ) {
+      const started = Date.now()
+      const deadline = row.max_duration_ms ?? DEFAULT_ROUTINE_TIMEOUT_MS
+      let limited = false
+
+      while ((yield* sessions.active).has(childID)) {
+        if (Date.now() - started > deadline) {
+          limited = true
+          break
+        }
+        if (row.max_steps !== null) {
+          const steps = yield* sessions
+            .context(childID)
+            .pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<SessionMessage.Info>)))
+          if (steps.filter((message) => message.type === "assistant").length > row.max_steps) {
+            limited = true
+            break
+          }
+        }
+        yield* Effect.sleep("250 millis")
+      }
+
+      if (limited) yield* sessions.interrupt(childID).pipe(Effect.ignore)
+      yield* sessions.wait(childID).pipe(Effect.ignore)
+
+      const context: ReadonlyArray<SessionMessage.Info> = yield* sessions
+        .context(childID)
+        .pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<SessionMessage.Info>)))
+      const lastAssistant = [...context].reverse().find((message) => message.type === "assistant")
+      const reply =
+        lastAssistant?.type === "assistant"
+          ? lastAssistant.content
+              .flatMap((part) => (part.type === "text" ? [part.text] : []))
+              .join(" ")
+              .trim()
+          : ""
+      const output = AutomationCode.boundedOutput(
+        limited ? `Stopped: run limit reached\n${reply}` : reply || "(no output)",
+      )
+      const outcome = limited ? "failed" : "fired"
+      const ended = Date.now()
+
+      yield* db
+        .update(AutomationRunTable)
+        .set({ finished_at: ended, outcome, output })
+        .where(and(eq(AutomationRunTable.automation_id, row.id), eq(AutomationRunTable.run_number, run)))
+        .run()
+        .pipe(Effect.orDie)
+      yield* db
+        .update(AutomationTable)
+        .set({ last_outcome: outcome, last_output: output, time_updated: ended })
+        .where(
+          and(
+            eq(AutomationTable.id, row.id),
+            eq(AutomationTable.run_count, run),
+            ne(AutomationTable.status, "paused"),
+          ),
+        )
+        .run()
+        .pipe(Effect.orDie)
+
+      if (row.report !== "message") return
+
+      const bot = yield* db
+        .select()
+        .from(BotTable)
+        .where(eq(BotTable.id, botID))
+        .get()
+        .pipe(Effect.orDie)
+      if (!bot) return
+
+      yield* sessions
+        .prompt({
+          sessionID: bot.session_id,
+          text: `<routine-result automation="${row.id}" name="${row.name}" run="${run}" outcome="${outcome}">\n${output}\n</routine-result>`,
+          delivery: "steer",
+          metadata: { routineResult: { automationID: row.id, run } },
+        })
+        .pipe(Effect.ignore)
+    })
+
+    /**
+     * A bot routine runs in a fresh hidden child of the bot's pinned conversation, with the
+     * bot's own agent (persona + tool allowlist), then reports back into that conversation.
+     * The child is a run session (`ses_aut_…`), so permission asks there settle unattended:
+     * shell is always denied and any other ask is denied.
+     */
+    const runBotRoutine = Effect.fnUntraced(function* (
+      row: Row,
+      action: Extract<Action, { type: "prompt" }>,
+      now: number,
+      manual: boolean,
+    ) {
+      const run = row.run_count + 1
+      const dueAt = manual ? now : (row.next_due_at ?? now)
+      const late = now - dueAt >= LATE_AFTER
+      const bot = yield* db
+        .select()
+        .from(BotTable)
+        .where(eq(BotTable.id, row.bot_id as Bot.ID))
+        .get()
+        .pipe(Effect.orDie)
+      if (!bot) return yield* pauseWith(row, now, "The bot that owns this routine no longer exists")
+
+      const skip = (output: string) =>
+        settle(
+          row,
+          {
+            last_run_at: now,
+            last_outcome: "skipped",
+            last_output: output,
+            retry_at: null,
+            ...advance(row, now, false, undefined, manual),
+            time_updated: now,
+          },
+          { evenIfPaused: true },
+        )
+
+      if (bot.status === "paused") return yield* skip("Bot is paused")
+
+      const busy = (yield* sessions.active).has(bot.session_id)
+      if (busy && row.trigger.type === "heartbeat") return yield* skip("Bot conversation is busy")
+      if (busy && row.when_busy === "skip") return yield* skip("Bot conversation is busy")
+
+      const owner = yield* existing(bot.session_id)
+      if (!owner) return yield* pauseWith(row, now, "The bot's conversation no longer exists")
+      if (owner.projectID !== row.project_id)
+        return yield* pauseWith(row, now, "The bot's conversation moved to another project")
+
+      const child = yield* sessions.create({
+        id: runSessionID(row.id, run),
+        parentID: owner.id,
+        agent: BOT_AGENT_ID,
+        model: owner.model,
+        title: row.name,
+        metadata: { botID: row.bot_id, automation: { id: row.id, run }, routine: true },
+      })
+      if (child.parentID !== owner.id || child.agent !== BOT_AGENT_ID || child.projectID !== row.project_id)
+        return yield* new InvalidError({ reason: `Routine child ${child.id} has a different parent, agent or project` })
+      if (!isDeepStrictEqual(child.location, owner.location))
+        return yield* new InvalidError({ reason: `Routine child ${child.id} is no longer in the bot's location` })
+
+      const messageID = SessionMessage.ID.make(`msg_${row.id}_${run}`)
+      yield* sessions.prompt({
+        sessionID: child.id,
+        id: messageID,
+        text: action.prompt,
+        delivery: "steer",
+        metadata: { automation: { id: row.id, name: row.name, run, dueAt, late } },
+      })
+
+      // Count the run at launch like a shell action; the watcher fills in its outcome/output.
+      yield* settle(
+        row,
+        {
+          run_count: run,
+          last_run_at: now,
+          last_outcome: late ? "late" : "fired",
+          last_output: AutomationCode.boundedOutput(deliverySummary(child.id)),
+          last_message_id: messageID,
+          retry_at: null,
+          ...advance(row, now, false, undefined, manual),
+          time_updated: now,
+        },
+        { evenIfPaused: true, sessionID: child.id },
+      )
+      yield* watchRoutine(row, child.id, run, bot.id).pipe(Effect.forkIn(scope))
+    })
+
     const runAction = Effect.fnUntraced(
       function* (row: Row, now: number, event?: AutomationEvent.Message, manual = false) {
         const action = row.action
         if (action.type === "shell") return yield* runShell(row, action, now, event, manual)
+        if (row.bot_id && action.type === "prompt") return yield* runBotRoutine(row, action, now, manual)
         const run = row.run_count + 1
         const dueAt = manual ? now : (row.next_due_at ?? now)
         const late = now - dueAt >= LATE_AFTER
@@ -1082,6 +1320,11 @@ const layer = Layer.effect(
           }
           return { trigger, due: now + every }
         }
+        case "heartbeat": {
+          const every = yield* duration(trigger.every)
+          if (every < MINUTE) return yield* new InvalidError({ reason: "heartbeat must be at least 1 minute" })
+          return { trigger, due: now + every }
+        }
         case "cron": {
           const cron = Cron.parse(trigger.cron, zone)
           if (Result.isFailure(cron)) return yield* new InvalidError({ reason: cron.failure.message })
@@ -1147,7 +1390,25 @@ const layer = Layer.effect(
 
     return Service.of({
       create: Effect.fn("Automation.create")(function* (input, invocation) {
-        const owner = input.sessionID === undefined ? undefined : yield* sessions.get(input.sessionID)
+        const botRow =
+          input.botID === undefined
+            ? undefined
+            : yield* db
+                .select()
+                .from(BotTable)
+                .where(eq(BotTable.id, input.botID))
+                .get()
+                .pipe(Effect.orDie)
+        if (input.botID !== undefined && !botRow)
+          return yield* new InvalidError({ reason: `Bot not found: ${input.botID}` })
+        if (input.botID !== undefined && input.action.type !== "prompt")
+          return yield* new InvalidError({ reason: "Bot routines must use a prompt action; shell and code actions cannot belong to a bot" })
+        const owner =
+          input.sessionID !== undefined
+            ? yield* sessions.get(input.sessionID)
+            : botRow
+              ? yield* sessions.get(botRow.session_id)
+              : undefined
         // Every action type outlives its creating session and runs against this server, so a session
         // confined to a workspace environment may not create one.
         if (owner?.location.workspaceID !== undefined)
@@ -1209,12 +1470,20 @@ const layer = Layer.effect(
           Effect.catchTag("FileSystem.DirectoryNotFoundError", missingDirectory),
         )
 
+        const webhookSecret = randomBytes(32).toString("base64url")
+        const webhookSecretHash = createHash("sha256").update(webhookSecret).digest("hex")
         const row = yield* db
           .insert(AutomationTable)
           .values({
             id: ID.create(),
             project_id: projectID,
             session_id: owner?.id ?? null,
+            bot_id: input.botID ?? "",
+            when_busy: input.whenBusy ?? "skip",
+            report: input.report ?? "message",
+            max_steps: input.limits?.maxSteps ?? null,
+            max_duration_ms: input.limits?.maxDurationMs ?? null,
+            webhook_secret_hash: webhookSecretHash,
             directory,
             name: input.name,
             trigger: first.trigger,
@@ -1230,7 +1499,8 @@ const layer = Layer.effect(
           .get()
           .pipe(Effect.orDie)
         yield* doorbell.open
-        return toInfo(row)
+        // The webhook secret is shown once, here; only its hash is stored.
+        return { ...toInfo(row), webhookSecret }
       }),
       list: Effect.fn("Automation.list")(function* (input) {
         if (input?.sessionID !== undefined) {
@@ -1252,6 +1522,7 @@ const layer = Layer.effect(
           .where(
             and(
               input?.sessionID === undefined ? undefined : eq(AutomationTable.session_id, input.sessionID),
+              input?.botID === undefined ? undefined : eq(AutomationTable.bot_id, input.botID),
               input?.projectID === undefined ? undefined : eq(AutomationTable.project_id, input.projectID),
             ),
           )
@@ -1311,6 +1582,51 @@ const layer = Layer.effect(
         if (row.status !== "active")
           return yield* new InvalidError({ reason: "Resume the automation before running it" })
         // An event watch's action expects the event that triggered it.
+        if (row.trigger.type === "event")
+          return yield* new InvalidError({ reason: "An event automation runs only when its event arrives" })
+        const now = yield* Clock.currentTimeMillis
+        yield* runAction(row, now, undefined, true).pipe(
+          Effect.catchCause((cause) => {
+            if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt
+            const error = Cause.squash(cause)
+            if (error instanceof FileSystem.DirectoryNotFoundError)
+              return pauseWith(row, now, `Directory no longer exists: ${error.directory}`)
+            return settle(row, {
+              last_outcome: "failed",
+              last_output: AutomationCode.boundedOutput(error instanceof Error ? error.message : String(error)),
+              time_updated: now,
+            })
+          }),
+        )
+        return toInfo(yield* find(id))
+      }),
+      runs: Effect.fn("Automation.runs")(function* (id) {
+        yield* findVisible(id)
+        const rows = yield* db
+          .select()
+          .from(AutomationRunTable)
+          .where(eq(AutomationRunTable.automation_id, id))
+          .orderBy(asc(AutomationRunTable.started_at), asc(AutomationRunTable.run_number))
+          .all()
+          .pipe(Effect.orDie)
+        return rows.slice(-50).reverse().map(toRunInfo)
+      }),
+      verifyWebhook: Effect.fn("Automation.verifyWebhook")(function* (id, secret) {
+        const row = yield* db
+          .select()
+          .from(AutomationTable)
+          .where(eq(AutomationTable.id, id))
+          .get()
+          .pipe(Effect.orDie)
+        if (!row) return yield* new NotFoundError({ automationID: id })
+        if (!row.webhook_secret_hash) return false
+        const expected = Buffer.from(row.webhook_secret_hash, "hex")
+        const given = createHash("sha256").update(secret).digest()
+        return expected.length === given.length && timingSafeEqual(expected, given)
+      }),
+      fireWebhook: Effect.fn("Automation.fireWebhook")(function* (id) {
+        const row = yield* findVisible(id)
+        if (row.status !== "active") return yield* new InvalidError({ reason: "Automation is not active" })
         if (row.trigger.type === "event")
           return yield* new InvalidError({ reason: "An event automation runs only when its event arrives" })
         const now = yield* Clock.currentTimeMillis

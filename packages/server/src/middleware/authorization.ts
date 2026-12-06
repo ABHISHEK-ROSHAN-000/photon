@@ -13,6 +13,7 @@ import {
   MACHINE_LINK_PATH,
 } from "@opencode/protocol/groups/machine"
 import { PAIRING_CONNECT_PATH } from "@opencode/protocol/groups/server"
+import { AUTOMATION_WEBHOOK_PATH } from "@opencode/protocol/groups/automation"
 import { Effect, Layer, Redacted } from "effect"
 import { Base64 } from "effect/encoding"
 import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
@@ -113,6 +114,15 @@ export const authorizationLayer = Layer.effect(
               route.route.path === MCP_CLIENT_PATH) &&
             singleSearchParam(params, PTY_CONNECT_TICKET_QUERY) !== undefined) ||
           route.route.path === PAIRING_CONNECT_PATH
+        )
+          return yield* effect
+        // Automation webhooks carry their own per-routine bearer secret instead of the
+        // server password; the handler verifies it (constant-time, against a stored hash)
+        // before running anything, so passing through here is safe.
+        if (
+          request.method === "POST" &&
+          (route.route.path === AUTOMATION_WEBHOOK_PATH ||
+            /^\/api\/experimental\/automation\/[^/]+\/webhook$/.test(new URL(request.url, "http://localhost").pathname))
         )
           return yield* effect
         // A machine's link takes no server password: a worker holding it could call the whole API. Only a WebSocket

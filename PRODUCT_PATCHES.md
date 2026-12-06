@@ -159,6 +159,51 @@ succeeds. Isolated-daemon HTTP smoke (temporary `PHOTON_HOME`, port 27201):
 key file `wrapped: "dpapi"`, put/list return metadata with no secret present,
 remove works, secret absent from log files.
 
+## Phase 4 — Routines
+
+Built on the existing Automation engine (`automation` table/service), extended
+rather than replaced:
+
+- Schema: `Automation.Info` gained `botID`, `whenBusy` (`skip|deliver`),
+  `report` (`message|silent`), `limits` (`maxSteps`, `maxDurationMs` — token
+  limits were cut by the user), and a create-only `webhookSecret`. New
+  `heartbeat` trigger (≥60s, idle-only). `Automation.RunInfo` + `automation_run`
+  table record every counted run; `settle()` writes the row when a run is
+  counted and late finishers (shell, bot-routine watcher) complete it.
+- Bot routines (`bot_id` set, prompt actions only — shell/code with a bot are
+  rejected at create): each run starts a fresh hidden child session
+  (`ses_aut_<automation>_<run>`, parent = the bot's pinned conversation) with
+  agent `bot`, so persona and tool allowlists come from the bot workspace.
+  A watcher waits for idle (polling duration/step limits and interrupting on
+  breach), then posts `<routine-result>` into the bot conversation when
+  `report: "message"`. Paused bots and (for `whenBusy: "skip"`) busy bot
+  conversations skip the beat without counting a run; heartbeat beats only
+  fire while the bot conversation is idle.
+- Unattended safety: automation run sessions (`ses_aut_…`) deny `shell`
+  outright in permission evaluation and settle any other ask as deny, so no
+  unanswerable prompt parks and no routine can run shell commands — even if
+  the bot's agent rules would allow them.
+- Webhook: `POST /api/experimental/automation/:automationID/webhook` with a
+  per-routine bearer secret (shown once on create; only its SHA-256 hash is
+  stored). Both authorization gates bypass Basic auth for this route — the
+  pre-HttpApi dispatcher in `process.ts` and the HttpApi Authorization
+  middleware — and the handler verifies the secret constant-time before
+  firing. (The pre-router gate was the easy-to-miss second checkpoint.)
+- Desktop: Routines tab in bot details (create form with schedule kinds,
+  when-busy/report selects, webhook secret shown once, run/pause/resume/
+  delete, expandable run history). CLI: `photon routines list|run|pause|resume`.
+  Bot routines respect per-bot pause only; there is no global pause (removed
+  with the Phase 3 kill switch).
+
+Verification (2026-12-06): `bun run check` passes (37 tasks); `lint:changed`
+clean; core automation suite (59 pass incl. 4 new routine tests: hidden child +
+report-back, heartbeat/busy skips, catch-up once, webhook verify/fire),
+permission suite (149 pass incl. run-session shell/ask denial), server
+routine-webhook + bot tests pass; app build succeeds. Isolated-daemon smoke
+(temp `PHOTON_HOME`, port 27202): routine created with botID, secret shown
+once and absent from list, wrong bearer → 400, correct bearer → run fired
+(runCount 1), `photon routines list/pause` work.
+
 ## Deferred Phase 0 items
 
 - Desktop icon assets are still the imported originals. Regenerate them later;

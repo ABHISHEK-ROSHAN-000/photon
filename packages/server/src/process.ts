@@ -13,6 +13,7 @@ import { hasBrowserTunnelUpgrade } from "@opencode/protocol/groups/experimental/
 import { hasMcpClientTicketURL } from "@opencode/protocol/groups/mcp"
 import { hasMachineFileTicketURL, isMachineLinkUpgrade } from "@opencode/protocol/groups/machine"
 import { isPairingConnectURL } from "@opencode/protocol/groups/server"
+import { hasAutomationWebhookURL } from "@opencode/protocol/groups/automation"
 import { Global } from "@opencode/util/global"
 import { Cause, Context, Effect, Exit, Latch, Layer, Option, Ref, Scope } from "effect"
 import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse, UrlParams } from "effect/http"
@@ -234,7 +235,9 @@ function dispatch(
         (hasPtyConnectTicketURL(url) ||
           hasPersistentPtyConnectTicketURL(url) ||
           hasMcpClientTicketURL(url))) ||
-        ((request.method === "GET" || request.method === "HEAD") && hasMachineFileTicketURL(url)))
+        ((request.method === "GET" || request.method === "HEAD") && hasMachineFileTicketURL(url)) ||
+        // Automation webhooks authenticate with their per-routine bearer secret in the handler.
+        (request.method === "POST" && hasAutomationWebhookURL(url)))
     if (
       !(url !== undefined && isPairingConnectURL(url)) &&
       (!ready ||

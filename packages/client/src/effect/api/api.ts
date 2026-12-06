@@ -2526,6 +2526,10 @@ export type ExperimentalAutomationCreateInput = {
   readonly trigger: Automation.Trigger
   readonly action: Automation.ActionInput
   readonly expires?: string | undefined
+  readonly botID?: Bot.ID | undefined
+  readonly whenBusy?: Automation.WhenBusy | undefined
+  readonly report?: Automation.Report | undefined
+  readonly limits?: Automation.Limits | undefined
 }
 export type ExperimentalAutomationCreateOutput = Automation.Info
 export type ExperimentalAutomationCreateOperation<E = never> = (
@@ -2534,6 +2538,7 @@ export type ExperimentalAutomationCreateOperation<E = never> = (
 
 export type ExperimentalAutomationListInput = {
   readonly sessionID?: Session.ID | undefined
+  readonly botID?: Bot.ID | undefined
   readonly directory?: string | undefined
 }
 export type ExperimentalAutomationListOutput = ReadonlyArray<Automation.Info>
@@ -2570,6 +2575,21 @@ export type ExperimentalAutomationDeleteOutput = void
 export type ExperimentalAutomationDeleteOperation<E = never> = (
   input: ExperimentalAutomationDeleteInput,
 ) => Effect.Effect<ExperimentalAutomationDeleteOutput, E>
+
+export type ExperimentalAutomationRunsInput = { readonly automationID: Automation.ID }
+export type ExperimentalAutomationRunsOutput = ReadonlyArray<Automation.RunInfo>
+export type ExperimentalAutomationRunsOperation<E = never> = (
+  input: ExperimentalAutomationRunsInput,
+) => Effect.Effect<ExperimentalAutomationRunsOutput, E>
+
+export type ExperimentalAutomationWebhookInput = {
+  readonly automationID: Automation.ID
+  readonly payload: Schema.Json | undefined
+}
+export type ExperimentalAutomationWebhookOutput = Automation.Info
+export type ExperimentalAutomationWebhookOperation<E = never> = (
+  input: ExperimentalAutomationWebhookInput,
+) => Effect.Effect<ExperimentalAutomationWebhookOutput, E>
 
 export type ExperimentalBotListOutput = ReadonlyArray<Bot.RosterEntry>
 export type ExperimentalBotListOperation<E = never> = () => Effect.Effect<ExperimentalBotListOutput, E>
@@ -3017,6 +3037,8 @@ export interface ExperimentalApi<E = never> {
     readonly resume: ExperimentalAutomationResumeOperation<E>
     readonly run: ExperimentalAutomationRunOperation<E>
     readonly delete: ExperimentalAutomationDeleteOperation<E>
+    readonly runs: ExperimentalAutomationRunsOperation<E>
+    readonly webhook: ExperimentalAutomationWebhookOperation<E>
   }
   readonly bot: {
     readonly list: ExperimentalBotListOperation<E>

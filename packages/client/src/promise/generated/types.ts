@@ -363,6 +363,12 @@ export type BlobListCursor = string
 
 export type AutomationID = string
 
+export type AutomationWhenBusy = "skip" | "deliver"
+
+export type AutomationReport = "message" | "silent"
+
+export type AutomationLimits = { maxSteps?: number; maxDurationMs?: number }
+
 export type AutomationTriggerAt = { type: "at"; at: string; tz?: string }
 
 export type AutomationDuration = string
@@ -378,6 +384,8 @@ export type AutomationActionShell = { type: "shell"; command: string }
 export type AutomationStatus = "active" | "paused" | "done"
 
 export type AutomationOutcome = "fired" | "late" | "skipped" | "disabled" | "failed" | "expired"
+
+export type AutomationRunID = string
 
 export type BotToolPreset = "reader" | "standard" | "custom"
 
@@ -1137,6 +1145,19 @@ export type FormAnswer1 = { [x: string]: FormValue1 }
 export type SpaceEntry = { key: SpaceKey; value: SpaceValue }
 
 export type AutomationTriggerEvery = { type: "every"; every: AutomationDuration; tz?: string }
+
+export type AutomationTriggerHeartbeat = { type: "heartbeat"; every: AutomationDuration; tz?: string }
+
+export type AutomationRunInfo = {
+  id: AutomationRunID
+  automationID: AutomationID
+  runNumber: number
+  sessionID?: SessionID
+  startedAt: number
+  finishedAt?: number
+  outcome: AutomationOutcome
+  output?: string
+}
 
 export type ArtifactProvider = { id: string; name: string; capabilities: Array<ArtifactCapability>; default: boolean }
 
@@ -2613,6 +2634,7 @@ export type AutomationTrigger =
   | AutomationTriggerEvery
   | AutomationTriggerCron
   | AutomationTriggerEvent
+  | AutomationTriggerHeartbeat
 
 export type ArtifactContent = { info: ArtifactInfo; files: { [x: string]: string } }
 
@@ -3183,6 +3205,11 @@ export type AutomationInfo = {
   name: string
   projectID: ProjectID
   sessionID?: SessionID
+  botID?: BotID
+  whenBusy?: AutomationWhenBusy
+  report?: AutomationReport
+  limits?: AutomationLimits
+  webhookSecret?: string
   directory: string
   trigger: AutomationTrigger
   tz: string
@@ -5241,6 +5268,7 @@ export type ExperimentalAutomationCreateInput = {
         readonly event: string
         readonly args?: { readonly [x: string]: JsonValue }
       }
+    | { readonly type: "heartbeat"; readonly every: string; readonly tz?: string }
   readonly action:
     | {
         readonly type: "prompt"
@@ -5252,12 +5280,17 @@ export type ExperimentalAutomationCreateInput = {
     | { readonly type: "code"; readonly code: string; readonly args?: JsonValue }
     | { readonly type: "shell"; readonly command: string }
   readonly expires?: string | undefined
+  readonly botID?: string | undefined
+  readonly whenBusy?: ("skip" | "deliver") | undefined
+  readonly report?: ("message" | "silent") | undefined
+  readonly limits?: { readonly maxSteps?: number; readonly maxDurationMs?: number } | undefined
 }
 
 export type ExperimentalAutomationCreateOutput = { data: AutomationInfo }["data"]
 
 export type ExperimentalAutomationListInput = {
   readonly sessionID?: string | undefined
+  readonly botID?: string | undefined
   readonly directory?: string | undefined
 }
 
@@ -5282,6 +5315,17 @@ export type ExperimentalAutomationRunOutput = { data: AutomationInfo }["data"]
 export type ExperimentalAutomationDeleteInput = { readonly automationID: string }
 
 export type ExperimentalAutomationDeleteOutput = void
+
+export type ExperimentalAutomationRunsInput = { readonly automationID: string }
+
+export type ExperimentalAutomationRunsOutput = { data: Array<AutomationRunInfo> }["data"]
+
+export type ExperimentalAutomationWebhookInput = {
+  readonly automationID: string
+  readonly payload: JsonValue | undefined
+}
+
+export type ExperimentalAutomationWebhookOutput = { data: AutomationInfo }["data"]
 
 export type ExperimentalBotListOutput = { data: Array<BotRosterEntry> }["data"]
 

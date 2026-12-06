@@ -38,10 +38,31 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`automation_run\` (
+          \`id\` text PRIMARY KEY,
+          \`automation_id\` text NOT NULL,
+          \`run_number\` integer NOT NULL,
+          \`session_id\` text,
+          \`started_at\` integer NOT NULL,
+          \`finished_at\` integer,
+          \`outcome\` text NOT NULL,
+          \`output\` text,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL,
+          CONSTRAINT \`fk_automation_run_automation_id_automation_id_fk\` FOREIGN KEY (\`automation_id\`) REFERENCES \`automation\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`automation\` (
           \`id\` text PRIMARY KEY,
           \`project_id\` text NOT NULL,
           \`session_id\` text,
+          \`bot_id\` text DEFAULT '' NOT NULL,
+          \`when_busy\` text DEFAULT 'skip' NOT NULL,
+          \`report\` text DEFAULT 'message' NOT NULL,
+          \`max_steps\` integer,
+          \`max_duration_ms\` integer,
+          \`webhook_secret_hash\` text,
           \`directory\` text NOT NULL,
           \`name\` text NOT NULL,
           \`trigger\` text NOT NULL,
@@ -375,8 +396,13 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
           CONSTRAINT \`fk_worktree_project_id_project_id_fk\` FOREIGN KEY (\`project_id\`) REFERENCES \`project\`(\`id\`) ON DELETE CASCADE
         );
       `)
+      yield* tx.run(
+        `CREATE UNIQUE INDEX \`automation_run_number_idx\` ON \`automation_run\` (\`automation_id\`,\`run_number\`);`,
+      )
+      yield* tx.run(`CREATE INDEX \`automation_run_idx\` ON \`automation_run\` (\`automation_id\`,\`started_at\`);`)
       yield* tx.run(`CREATE INDEX \`automation_project_idx\` ON \`automation\` (\`project_id\`);`)
       yield* tx.run(`CREATE INDEX \`automation_session_idx\` ON \`automation\` (\`session_id\`);`)
+      yield* tx.run(`CREATE INDEX \`automation_bot_idx\` ON \`automation\` (\`bot_id\`);`)
       yield* tx.run(
         `CREATE INDEX \`automation_active_idx\` ON \`automation\` (\`next_due_at\`) WHERE "automation"."status" = 'active';`,
       )

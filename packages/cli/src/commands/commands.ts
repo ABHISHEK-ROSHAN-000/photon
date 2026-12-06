@@ -760,6 +760,43 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         }),
       ],
     }),
+    Spec.make("routines", {
+      description: "List and manage bot routines",
+      globalFlags: ServerFlags,
+      commands: [
+        Spec.make("list", {
+          description: "List routines",
+          params: {
+            botID: Argument.String("botID").pipe(
+              Argument.withDescription("Only routines owned by this bot"),
+              Argument.optional,
+            ),
+            format: Flag.Literals("format", ["table", "json"]).pipe(
+              Flag.withDescription("Output format"),
+              Flag.withDefault("table"),
+            ),
+          },
+        }),
+        Spec.make("run", {
+          description: "Run a routine now",
+          params: {
+            automationID: Argument.String("automationID").pipe(Argument.withDescription("Routine ID")),
+          },
+        }),
+        Spec.make("pause", {
+          description: "Pause a routine",
+          params: {
+            automationID: Argument.String("automationID").pipe(Argument.withDescription("Routine ID")),
+          },
+        }),
+        Spec.make("resume", {
+          description: "Resume a routine",
+          params: {
+            automationID: Argument.String("automationID").pipe(Argument.withDescription("Routine ID")),
+          },
+        }),
+      ],
+    }),
     Spec.make("connect", { description: "Connect Photon to Google and other services" }),
     Spec.make("vault", { description: "Inspect the Photon vault" }),
     Spec.make("audit", { description: "Read the Photon audit log" }),

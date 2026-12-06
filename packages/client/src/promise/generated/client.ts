@@ -276,6 +276,10 @@ import type {
   ExperimentalAutomationRunOutput,
   ExperimentalAutomationDeleteInput,
   ExperimentalAutomationDeleteOutput,
+  ExperimentalAutomationRunsInput,
+  ExperimentalAutomationRunsOutput,
+  ExperimentalAutomationWebhookInput,
+  ExperimentalAutomationWebhookOutput,
   ExperimentalBotListOutput,
   ExperimentalBotCreateInput,
   ExperimentalBotCreateOutput,
@@ -1752,6 +1756,10 @@ export function make(options: ClientOptions) {
                 trigger: input["trigger"],
                 action: input["action"],
                 expires: input["expires"],
+                botID: input["botID"],
+                whenBusy: input["whenBusy"],
+                report: input["report"],
+                limits: input["limits"],
               },
               successStatus: 200,
               declaredStatuses: [400, 401, 403, 404],
@@ -1764,7 +1772,7 @@ export function make(options: ClientOptions) {
             {
               method: "GET",
               path: `/api/experimental/automation`,
-              query: { sessionID: input?.["sessionID"], directory: input?.["directory"] },
+              query: { sessionID: input?.["sessionID"], botID: input?.["botID"], directory: input?.["directory"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 403, 404],
               empty: false,
@@ -1826,6 +1834,29 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        runs: (input: ExperimentalAutomationRunsInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalAutomationRunsOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/automation/${encodeURIComponent(input.automationID)}/runs`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        webhook: (input: ExperimentalAutomationWebhookInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalAutomationWebhookOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/automation/${encodeURIComponent(input.automationID)}/webhook`,
+              body: input["payload"],
+              successStatus: 200,
+              declaredStatuses: [400, 401, 403, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
       },
       bot: {
         list: (requestOptions?: RequestOptions) =>

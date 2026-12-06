@@ -210,6 +210,8 @@ function triggerSummary(trigger: Automation.Trigger) {
       return `at ${trigger.at}`
     case "every":
       return `every ${trigger.every}`
+    case "heartbeat":
+      return `heartbeat every ${trigger.every} (only while idle)`
     case "cron":
       return `cron "${trigger.cron}"`
     case "event":

@@ -274,6 +274,10 @@ import type {
   ExperimentalAutomationRunOutput,
   ExperimentalAutomationDeleteInput,
   ExperimentalAutomationDeleteOutput,
+  ExperimentalAutomationRunsInput,
+  ExperimentalAutomationRunsOutput,
+  ExperimentalAutomationWebhookInput,
+  ExperimentalAutomationWebhookOutput,
   ExperimentalBotListOutput,
   ExperimentalBotCreateInput,
   ExperimentalBotCreateOutput,
@@ -1776,6 +1780,10 @@ const EndpointExperimentalAutomationCreate =
           trigger: input["trigger"],
           action: input["action"],
           expires: input["expires"],
+          botID: input["botID"],
+          whenBusy: input["whenBusy"],
+          report: input["report"],
+          limits: input["limits"],
         },
       }).pipe(
         Effect.mapError(mapClientError),
@@ -1786,7 +1794,9 @@ const EndpointExperimentalAutomationCreate =
 const EndpointExperimentalAutomationList =
   (raw: RawClient["server.experimental"]) => (input?: ExperimentalAutomationListInput) =>
     preserveEffect<ExperimentalAutomationListOutput>()(
-      raw["automation.list"]({ query: { sessionID: input?.["sessionID"], directory: input?.["directory"] } }).pipe(
+      raw["automation.list"]({
+        query: { sessionID: input?.["sessionID"], botID: input?.["botID"], directory: input?.["directory"] },
+      }).pipe(
         Effect.mapError(mapClientError),
         Effect.map((value) => value.data),
       ),
@@ -1833,6 +1843,30 @@ const EndpointExperimentalAutomationDelete =
     preserveEffect<ExperimentalAutomationDeleteOutput>()(
       raw["automation.delete"]({ params: { automationID: input["automationID"] } }).pipe(
         Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalAutomationRuns =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalAutomationRunsInput) =>
+    preserveEffect<ExperimentalAutomationRunsOutput>()(
+      raw["automation.runs"]({ params: { automationID: input["automationID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+type ExperimentalAutomationWebhookRequest = Parameters<RawClient["server.experimental"]["automation.webhook"]>[0] & {
+  readonly responseMode?: "decoded-only"
+}
+const EndpointExperimentalAutomationWebhook =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalAutomationWebhookInput) =>
+    preserveEffect<ExperimentalAutomationWebhookOutput>()(
+      raw["automation.webhook"]({
+        params: { automationID: input["automationID"] },
+        payload: input["payload"],
+      } as ExperimentalAutomationWebhookRequest).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
       ),
     )
 
@@ -2277,6 +2311,8 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     resume: EndpointExperimentalAutomationResume(raw),
     run: EndpointExperimentalAutomationRun(raw),
     delete: EndpointExperimentalAutomationDelete(raw),
+    runs: EndpointExperimentalAutomationRuns(raw),
+    webhook: EndpointExperimentalAutomationWebhook(raw),
   },
   bot: {
     list: EndpointExperimentalBotList(raw),
