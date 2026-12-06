@@ -119,24 +119,21 @@ export function BotWizard(props: {
           <span class={label}>{language.t("bot.wizard.template")}</span>
           <For each={TEMPLATES}>
             {(id) => (
-              <Button
-                size="small"
-                variant={state.template === id ? "neutral" : "ghost"}
-                onClick={() => applyTemplate(id)}
-              >
+              <Button size="small" variant={state.template === id ? "neutral" : "ghost"} onClick={() => applyTemplate(id)}>
                 {language.t(`bot.wizard.template.${id}`)}
               </Button>
             )}
           </For>
         </div>
 
-        <div class="flex gap-4">
+        <div class="flex gap-3">
           <div class="flex min-w-0 flex-1 flex-col gap-1.5">
             <label class={label} for="bot-wizard-name">
               {language.t("bot.field.name")}
             </label>
             <TextInput
               id="bot-wizard-name"
+              class="w-full"
               value={state.name}
               placeholder={language.t("bot.field.namePlaceholder")}
               onInput={(event) => setState("name", event.currentTarget.value)}
@@ -149,6 +146,7 @@ export function BotWizard(props: {
             </label>
             <TextInput
               id="bot-wizard-depth"
+              class="w-full"
               type="number"
               min={0}
               max={5}
@@ -164,6 +162,7 @@ export function BotWizard(props: {
           </label>
           <TextInput
             id="bot-wizard-description"
+            class="w-full"
             value={state.description}
             placeholder={language.t("bot.field.descriptionPlaceholder")}
             onInput={(event) => setState("description", event.currentTarget.value)}
@@ -176,6 +175,7 @@ export function BotWizard(props: {
           </label>
           <Textarea
             id="bot-wizard-persona"
+            class="w-full"
             rows={4}
             value={state.persona}
             placeholder={language.t("bot.field.personaPlaceholder")}
@@ -183,91 +183,37 @@ export function BotWizard(props: {
           />
         </div>
 
-        <div class="flex gap-4">
+        <div class="flex items-start gap-4">
+          <BotAvatar botID="bot_preview" avatar={avatarValue()} name={state.name || undefined} class="size-16 shrink-0" />
           <div class="flex min-w-0 flex-1 flex-col gap-2">
-            <span class={label}>{language.t("bot.field.toolPreset")}</span>
-            <div class="flex flex-col gap-1" role="radiogroup" aria-label={language.t("bot.field.toolPreset")}>
-              <For each={PRESETS}>
-                {(preset) => (
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={state.toolPreset === preset}
-                    class="flex items-start gap-2 rounded-[8px] px-2 py-1.5 text-start hover:bg-v2-background-bg-layer-1"
-                    classList={{ "bg-v2-background-bg-layer-1": state.toolPreset === preset }}
-                    onClick={() => setState("toolPreset", preset)}
-                  >
-                    <span class="mt-0.5 shrink-0 text-v2-icon-icon-base">
-                      <Icon name={state.toolPreset === preset ? "check" : "eye"} size="small" />
-                    </span>
-                    <span class="flex min-w-0 flex-col">
-                      <span class="text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-base">
-                        {language.t(`bot.preset.${preset}.label`)}
-                      </span>
-                      <span class="text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
-                        {language.t(`bot.preset.${preset}.description`)}
-                      </span>
-                    </span>
-                  </button>
-                )}
-              </For>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class={label}>{language.t("bot.field.avatar")}</span>
+              <Button size="small" variant="ghost" onClick={() => setState("avatar", randomBotAvatarSpec())}>
+                <Icon name="brain" size="small" />
+                {language.t("bot.action.shuffle")}
+              </Button>
             </div>
-            <Show when={state.toolPreset === "custom"}>
-              <div class="flex flex-col gap-1.5">
-                <label class={label} for="bot-wizard-tools">
-                  {language.t("bot.field.customTools")}
-                </label>
-                <TextInput
-                  id="bot-wizard-tools"
-                  value={state.customTools}
-                  placeholder={language.t("bot.field.customToolsPlaceholder")}
-                  onInput={(event) => setState("customTools", event.currentTarget.value)}
-                />
-              </div>
-            </Show>
-            <label class="flex items-center gap-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base">
-              <Switch
-                checked={state.primary}
-                onChange={(value) => setState("primary", value)}
-                hideLabel
-                aria-label={language.t("bot.field.primary")}
-              />
-              {language.t("bot.field.primary")}
-            </label>
-          </div>
-
-          <div class="flex w-44 shrink-0 flex-col items-center gap-2">
-            <BotAvatar botID="bot_preview" avatar={avatarValue()} name={state.name || undefined} class="size-20" />
-            <Button size="small" variant="ghost" onClick={() => setState("avatar", randomBotAvatarSpec())}>
-              <Icon name="brain" size="small" />
-              {language.t("bot.action.shuffle")}
-            </Button>
-            <span class={label}>{language.t("bot.field.shape")}</span>
-            <div class="flex flex-wrap justify-center gap-1">
+            <div class="flex flex-wrap items-center gap-1">
+              <span class={`${label} w-14 shrink-0`}>{language.t("bot.field.shape")}</span>
               <For each={BOT_AVATAR_SILHOUETTES}>
                 {(silhouette) => (
                   <button
                     type="button"
                     class="rounded-[6px] p-0.5 hover:bg-v2-background-bg-layer-1"
                     classList={{
-                      "bg-v2-background-bg-layer-1 ring-1 ring-v2-border-border-base":
-                        state.avatar.silhouette === silhouette,
+                      "bg-v2-background-bg-layer-1 ring-1 ring-v2-border-border-base": state.avatar.silhouette === silhouette,
                     }}
                     aria-label={language.t("bot.a11y.avatarShape", { silhouette })}
                     aria-pressed={state.avatar.silhouette === silhouette}
                     onClick={() => setState("avatar", { ...state.avatar, silhouette })}
                   >
-                    <BotAvatar
-                      botID="bot_preview"
-                      avatar={formatBotAvatarSpec({ ...state.avatar, silhouette })}
-                      class="size-7"
-                    />
+                    <BotAvatar botID="bot_preview" avatar={formatBotAvatarSpec({ ...state.avatar, silhouette })} class="size-7" />
                   </button>
                 )}
               </For>
             </div>
-            <span class={label}>{language.t("bot.field.colour")}</span>
-            <div class="flex flex-wrap justify-center gap-1">
+            <div class="flex flex-wrap items-center gap-1">
+              <span class={`${label} w-14 shrink-0`}>{language.t("bot.field.colour")}</span>
               <For each={BOT_AVATAR_COLORS}>
                 {(color) => (
                   <button
@@ -278,16 +224,70 @@ export function BotWizard(props: {
                     aria-pressed={state.avatar.color === color}
                     onClick={() => setState("avatar", { ...state.avatar, color })}
                   >
-                    <BotAvatar
-                      botID="bot_preview"
-                      avatar={formatBotAvatarSpec({ ...state.avatar, color })}
-                      class="size-6"
-                    />
+                    <BotAvatar botID="bot_preview" avatar={formatBotAvatarSpec({ ...state.avatar, color })} class="size-6" />
                   </button>
                 )}
               </For>
             </div>
           </div>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <span class={label}>{language.t("bot.field.toolPreset")}</span>
+          <div class="flex flex-col gap-1" role="radiogroup" aria-label={language.t("bot.field.toolPreset")}>
+            <For each={PRESETS}>
+              {(preset) => (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={state.toolPreset === preset}
+                  class="flex items-start gap-2.5 rounded-[8px] px-2 py-1.5 text-start hover:bg-v2-background-bg-layer-1"
+                  classList={{ "bg-v2-background-bg-layer-1": state.toolPreset === preset }}
+                  onClick={() => setState("toolPreset", preset)}
+                >
+                  <span
+                    class="mt-1 flex size-3.5 shrink-0 items-center justify-center rounded-full border border-v2-border-border-base"
+                    aria-hidden="true"
+                  >
+                    <Show when={state.toolPreset === preset}>
+                      <span class="size-1.5 rounded-full bg-v2-text-text-base" />
+                    </Show>
+                  </span>
+                  <span class="flex min-w-0 flex-col">
+                    <span class="text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-base">
+                      {language.t(`bot.preset.${preset}.label`)}
+                    </span>
+                    <span class="text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                      {language.t(`bot.preset.${preset}.description`)}
+                    </span>
+                  </span>
+                </button>
+              )}
+            </For>
+          </div>
+          <Show when={state.toolPreset === "custom"}>
+            <div class="flex flex-col gap-1.5">
+              <label class={label} for="bot-wizard-tools">
+                {language.t("bot.field.customTools")}
+              </label>
+              <TextInput
+                id="bot-wizard-tools"
+                class="w-full"
+                value={state.customTools}
+                placeholder={language.t("bot.field.customToolsPlaceholder")}
+                onInput={(event) => setState("customTools", event.currentTarget.value)}
+              />
+            </div>
+          </Show>
+          <label class="flex items-center gap-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base">
+            <Switch
+              checked={state.primary}
+              onChange={(value) => setState("primary", value)}
+              hideLabel
+              aria-label={language.t("bot.field.primary")}
+            />
+            {language.t("bot.field.primary")}
+          </label>
         </div>
 
         <Show when={state.error}>

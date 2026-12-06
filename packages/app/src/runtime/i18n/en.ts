@@ -137,6 +137,8 @@ export const dict = {
   "bot.action.resetConfirm": "Start fresh and archive the current conversation?",
   "bot.action.setPrimary": "Make primary",
   "bot.action.interrupt": "Stop working",
+  "bot.details.dangerZone": "Danger zone",
+  "bot.action.deleteDescription": "Delete this bot, its conversations, and its workspace. This cannot be undone.",
   "bot.action.delete": "Delete bot",
   "bot.action.deleteConfirm": "Delete this bot, its conversations, and its workspace?",
   "bot.action.deleteReplacement": "Replacement primary",

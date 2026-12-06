@@ -113,19 +113,18 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
         <div class="flex items-center gap-3">
           <BotAvatar botID={bot().id} avatar={bot().avatar} name={bot().name} class="size-12 shrink-0" />
           <div class="flex min-w-0 flex-col gap-0.5">
-            <span class="flex items-center gap-1.5 text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-base">
-              {bot().name}
-              <Show when={bot().primary}>
-                <span class="text-v2-icon-icon-muted">
-                  <Icon name="check" size="small" />
-                </span>
-                <span class="text-[12px] text-v2-text-text-muted">{language.t("bot.primary")}</span>
-              </Show>
-            </span>
             <span class="text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
               {language.t(`bot.status.${bot().status}`)}
               <Show when={bot().running}> · {language.t("bot.status.running")}</Show>
             </span>
+            <Show when={bot().primary}>
+              <span class="flex items-center gap-1 text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                <span class="text-v2-icon-icon-muted">
+                  <Icon name="check" size="small" />
+                </span>
+                {language.t("bot.primary")}
+              </span>
+            </Show>
           </div>
         </div>
 
@@ -141,7 +140,12 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
               <label class={label} for="bot-details-name">
                 {language.t("bot.field.name")}
               </label>
-              <TextInput id="bot-details-name" value={state.name} onInput={(event) => setState("name", event.currentTarget.value)} />
+              <TextInput
+                id="bot-details-name"
+                class="w-full"
+                value={state.name}
+                onInput={(event) => setState("name", event.currentTarget.value)}
+              />
             </div>
             <div class="flex flex-col gap-1.5">
               <label class={label} for="bot-details-description">
@@ -149,6 +153,7 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
               </label>
               <TextInput
                 id="bot-details-description"
+                class="w-full"
                 value={state.description}
                 onInput={(event) => setState("description", event.currentTarget.value)}
               />
@@ -159,19 +164,140 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
               </label>
               <Textarea
                 id="bot-details-persona"
+                class="w-full"
                 rows={4}
                 value={state.persona}
                 onInput={(event) => setState("persona", event.currentTarget.value)}
               />
             </div>
-            <dl class="grid grid-cols-[120px_minmax(0,1fr)] gap-y-1 text-[12px] leading-[var(--line-height-compact)]">
+
+            <div class="flex flex-wrap items-center gap-1.5 border-t border-v2-border-border-base pt-3">
+              <Button
+                size="small"
+                variant="ghost"
+                disabled={state.busy}
+                onClick={() =>
+                  void run(() => api().update({ botID: bot().id, avatar: formatBotAvatarSpec(randomBotAvatarSpec()) }))
+                }
+              >
+                {language.t("bot.action.shuffle")}
+              </Button>
+              <Show when={bot().running}>
+                <Button
+                  size="small"
+                  variant="ghost"
+                  disabled={state.busy}
+                  onClick={() => void run(() => api().interrupt({ botID: bot().id }))}
+                >
+                  {language.t("bot.action.interrupt")}
+                </Button>
+              </Show>
+              <Button
+                size="small"
+                variant="ghost"
+                disabled={state.busy}
+                onClick={() =>
+                  void run(() => api().update({ botID: bot().id, status: bot().status === "paused" ? "active" : "paused" }))
+                }
+              >
+                {language.t(bot().status === "paused" ? "bot.action.resume" : "bot.action.pause")}
+              </Button>
+              <Show when={!bot().primary}>
+                <Button
+                  size="small"
+                  variant="ghost"
+                  disabled={state.busy}
+                  onClick={() => void run(() => api().setPrimary({ botID: bot().id }))}
+                >
+                  {language.t("bot.action.setPrimary")}
+                </Button>
+              </Show>
+              <Button size="small" variant="ghost" disabled={state.busy} onClick={() => setState("confirm", "reset")}>
+                {language.t("bot.action.reset")}
+              </Button>
+            </div>
+
+            <Show when={state.confirm === "reset"}>
+              <div class="flex items-center justify-between gap-3 rounded-[8px] bg-v2-background-bg-layer-1 px-3 py-2">
+                <span class="text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base">
+                  {language.t("bot.action.resetConfirm")}
+                </span>
+                <span class="flex shrink-0 gap-1.5">
+                  <Button size="small" variant="ghost" disabled={state.busy} onClick={() => setState("confirm", undefined)}>
+                    {language.t("bot.action.cancel")}
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="neutral"
+                    disabled={state.busy}
+                    onClick={() => void run(() => api().reset({ botID: bot().id }))}
+                  >
+                    {language.t("bot.action.reset")}
+                  </Button>
+                </span>
+              </div>
+            </Show>
+
+            <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-y-1.5 text-[12px] leading-[var(--line-height-compact)]">
               <dt class="text-v2-text-text-muted">{language.t("bot.details.created")}</dt>
               <dd class="text-v2-text-text-base">{relativeTime(bot().time.created, language)}</dd>
               <dt class="text-v2-text-text-muted">{language.t("bot.details.updated")}</dt>
               <dd class="text-v2-text-text-base">{relativeTime(bot().time.updated, language)}</dd>
               <dt class="text-v2-text-text-muted">{language.t("bot.details.workspace")}</dt>
-              <dd class="min-w-0 truncate font-mono text-v2-text-text-base">{bot().workspace}</dd>
+              <dd class="min-w-0 break-all font-mono text-[11.5px] text-v2-text-text-base">{bot().workspace}</dd>
             </dl>
+
+            <div class="flex flex-col gap-2 rounded-[8px] border border-v2-border-border-base px-3 py-3">
+              <span class={label}>{language.t("bot.details.dangerZone")}</span>
+              <Show
+                when={state.confirm === "delete"}
+                fallback={
+                  <div class="flex items-center justify-between gap-3">
+                    <span class="text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                      {language.t("bot.action.deleteDescription")}
+                    </span>
+                    <Button size="small" variant="danger" disabled={state.busy} onClick={() => setState("confirm", "delete")}>
+                      {language.t("bot.action.delete")}
+                    </Button>
+                  </div>
+                }
+              >
+                <div class="flex flex-col gap-2">
+                  <span class="text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base">
+                    {language.t("bot.action.deleteConfirm")}
+                  </span>
+                  <Show when={bot().primary && props.siblings.length > 0}>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class={label}>{language.t("bot.action.deleteReplacement")}</span>
+                      <For each={props.siblings}>
+                        {(sibling) => (
+                          <Button
+                            size="small"
+                            variant={state.replacement === sibling.bot.id ? "neutral" : "ghost"}
+                            onClick={() => setState("replacement", sibling.bot.id)}
+                          >
+                            {sibling.bot.name}
+                          </Button>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                  <span class="flex items-center justify-end gap-1.5">
+                    <Button size="small" variant="ghost" disabled={state.busy} onClick={() => setState("confirm", undefined)}>
+                      {language.t("bot.action.cancel")}
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="danger"
+                      disabled={state.busy || (bot().primary && props.siblings.length > 0 && !state.replacement)}
+                      onClick={() => void run(() => api().remove({ botID: bot().id, replacementID: state.replacement || undefined }))}
+                    >
+                      {language.t("bot.action.delete")}
+                    </Button>
+                  </span>
+                </div>
+              </Show>
+            </div>
           </div>
         </Show>
 
@@ -251,109 +377,12 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
         </Show>
 
         <Show when={state.error}>
-          <p class="text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base">{language.t("bot.error.action")}</p>
-        </Show>
-
-        <Show when={state.confirm === "reset"}>
-          <div class="flex items-center justify-between gap-3 rounded-[8px] bg-v2-background-bg-layer-1 px-3 py-2">
-            <span class="text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base">
-              {language.t("bot.action.resetConfirm")}
-            </span>
-            <span class="flex shrink-0 gap-1.5">
-              <Button size="small" variant="ghost" disabled={state.busy} onClick={() => setState("confirm", undefined)}>
-                {language.t("bot.action.cancel")}
-              </Button>
-              <Button
-                size="small"
-                variant="neutral"
-                disabled={state.busy}
-                onClick={() => void run(() => api().reset({ botID: bot().id }))}
-              >
-                {language.t("bot.action.reset")}
-              </Button>
-            </span>
-          </div>
-        </Show>
-
-        <Show when={state.confirm === "delete"}>
-          <div class="flex flex-col gap-2 rounded-[8px] bg-v2-background-bg-layer-1 px-3 py-2">
-            <span class="text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base">
-              {language.t("bot.action.deleteConfirm")}
-            </span>
-            <Show when={bot().primary && props.siblings.length > 0}>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class={label}>{language.t("bot.action.deleteReplacement")}</span>
-                <For each={props.siblings}>
-                  {(sibling) => (
-                    <Button
-                      size="small"
-                      variant={state.replacement === sibling.bot.id ? "neutral" : "ghost"}
-                      onClick={() => setState("replacement", sibling.bot.id)}
-                    >
-                      {sibling.bot.name}
-                    </Button>
-                  )}
-                </For>
-              </div>
-            </Show>
-            <span class="flex items-center justify-end gap-1.5">
-              <Button size="small" variant="ghost" disabled={state.busy} onClick={() => setState("confirm", undefined)}>
-                {language.t("bot.action.cancel")}
-              </Button>
-              <Button
-                size="small"
-                variant="danger"
-                disabled={state.busy || (bot().primary && props.siblings.length > 0 && !state.replacement)}
-                onClick={() =>
-                  void run(() => api().remove({ botID: bot().id, replacementID: state.replacement || undefined }))
-                }
-              >
-                {language.t("bot.action.delete")}
-              </Button>
-            </span>
-          </div>
+          <p class="text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base">
+            {language.t("bot.error.action")}
+          </p>
         </Show>
       </DialogBody>
       <DialogFooter>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <Button
-            variant="ghost"
-            disabled={state.busy}
-            onClick={() =>
-              void run(() => api().update({ botID: bot().id, avatar: formatBotAvatarSpec(randomBotAvatarSpec()) }))
-            }
-          >
-            {language.t("bot.action.shuffle")}
-          </Button>
-          <Show when={bot().running}>
-            <Button variant="ghost" disabled={state.busy} onClick={() => void run(() => api().interrupt({ botID: bot().id }))}>
-              {language.t("bot.action.interrupt")}
-            </Button>
-          </Show>
-          <Button
-            variant="ghost"
-            disabled={state.busy}
-            onClick={() =>
-              void run(() =>
-                api().update({ botID: bot().id, status: bot().status === "paused" ? "active" : "paused" }),
-              )
-            }
-          >
-            {language.t(bot().status === "paused" ? "bot.action.resume" : "bot.action.pause")}
-          </Button>
-          <Show when={!bot().primary}>
-            <Button variant="ghost" disabled={state.busy} onClick={() => void run(() => api().setPrimary({ botID: bot().id }))}>
-              {language.t("bot.action.setPrimary")}
-            </Button>
-          </Show>
-          <Button variant="ghost" disabled={state.busy} onClick={() => setState("confirm", "reset")}>
-            {language.t("bot.action.reset")}
-          </Button>
-          <Button variant="danger" disabled={state.busy} onClick={() => setState("confirm", "delete")}>
-            {language.t("bot.action.delete")}
-          </Button>
-        </div>
-        <span class="flex-1" />
         <Button variant="ghost" onClick={() => dialog.close()}>
           {language.t("bot.action.cancel")}
         </Button>
