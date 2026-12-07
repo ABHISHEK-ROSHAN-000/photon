@@ -6,10 +6,20 @@ describe("OauthCallbackPage", () => {
     const html = OauthCallbackPage.cancelled({ provider: "Poe" })
 
     expect(html).toContain("Authorization cancelled")
-    expect(html).toContain("You didn't connect OpenCode to Poe.")
+    expect(html).toContain("You didn't connect Photon to Poe.")
+    expect(html).not.toContain("OpenCode")
     expect(html).toContain('data-status="cancelled"')
     expect(html).not.toContain("Authorization failed")
     expect(html).not.toContain("<script>")
+  })
+
+  test("success page carries Photon branding in title, message, and wordmark", () => {
+    const html = OauthCallbackPage.success({ provider: "Google" })
+
+    expect(html).toContain("<title>Authorization successful · Photon</title>")
+    expect(html).toContain("Photon is now connected to Google.")
+    expect(html).toContain('aria-label="Photon"')
+    expect(html).not.toContain("OpenCode")
   })
 
   test("escapes bootstrap options embedded in the inline script", () => {

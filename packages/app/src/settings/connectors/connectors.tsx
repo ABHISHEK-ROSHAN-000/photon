@@ -4,6 +4,7 @@ import { TextInput } from "@opencode/ui/text-input"
 import { Textarea } from "@opencode/ui/textarea"
 import { Match, onCleanup, onMount, Show, Switch, untrack, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
+import { writeClipboard } from "@opencode/session-ui/copy"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServerSDK } from "@/runtime/server/client"
@@ -47,12 +48,26 @@ export function SettingsConnectors(props: { headerAction?: JSX.Element }) {
   const serverSdk = useServerSDK()
   const api = () => serverSdk.api.experimental.connector
 
-  const [state, setState] = createStore<{ view: ConnectorsState; mode: "json" | "fields"; clientJson: string; clientID: string; clientSecret: string }>({
+  const [state, setState] = createStore<{
+    view: ConnectorsState
+    mode: "json" | "fields"
+    clientJson: string
+    clientID: string
+    clientSecret: string
+    copiedURL: string | undefined
+  }>({
     view: INITIAL_CONNECTORS_STATE,
     mode: "json",
     clientJson: "",
     clientID: "",
     clientSecret: "",
+    copiedURL: undefined,
+  })
+
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined
+
+  onCleanup(() => {
+    if (copiedTimer) clearTimeout(copiedTimer)
   })
 
   let attempt = 1
@@ -218,6 +233,24 @@ export function SettingsConnectors(props: { headerAction?: JSX.Element }) {
     dispatch({ type: "submit", attempt: nextAttempt() })
   }
 
+  const copySignInLink = () => {
+    const url = authUrl()
+
+    if (!url) return
+
+    // Plain-HTTP LAN origins have no navigator.clipboard; writeClipboard falls back to a selected textarea there.
+    void Promise.try(() =>
+      platform.writeClipboardText ? platform.writeClipboardText(url).then(() => true) : writeClipboard(url),
+    ).then((written) => {
+      if (!written) return
+
+      setState("copiedURL", url)
+
+      if (copiedTimer) clearTimeout(copiedTimer)
+      copiedTimer = setTimeout(() => setState("copiedURL", undefined), 2_000)
+    })
+  }
+
   return (
     <>
       <div class="settings-tab-header">
@@ -274,6 +307,9 @@ export function SettingsConnectors(props: { headerAction?: JSX.Element }) {
                 >
                   <div class="flex items-center gap-2">
                     <Show when={authUrl()}>
+                      <Button size="small" variant="ghost" onClick={copySignInLink}>
+                        {state.copiedURL === authUrl() ? language.t("settings.connectors.copied") : language.t("settings.connectors.copyLink")}
+                      </Button>
                       <Button
                         size="small"
                         variant="ghost"

@@ -1756,6 +1756,8 @@ export const dict = {
   "settings.connectors.waiting.title": "Waiting for Google sign-in",
   "settings.connectors.waiting.description": "Finish signing in in the browser window that opened. This page updates on its own.",
   "settings.connectors.openBrowser": "Open sign-in page",
+  "settings.connectors.copyLink": "Copy sign-in link",
+  "settings.connectors.copied": "Link copied",
   "settings.connectors.retry": "Try again",
   "settings.connectors.notes.title": "Good to know",
   "settings.connectors.notes.vaultTitle": "Stored on this device",
