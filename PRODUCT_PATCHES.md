@@ -468,10 +468,25 @@ delivery path is opencode's own subagent pipeline.
 Verification (2026-12-07): cli backup + service-install generator tests
 pass (create/verify/tamper/restore roundtrip incl. sqlite snapshot);
 desktop electron-builder config tests pass with the new prod publish
-feed; `bun run check` passes; `lint:changed` clean. The release workflow
-itself was not executed (needs a `v*` tag push to this repo); service
-install was not run against the real schedulers (generators are unit
-tested; the Windows task path uses schtasks directly).
+feed; `bun run check` passes; `lint:changed` clean. Service install was
+not run against the real schedulers (generators are unit tested; the
+Windows task path uses schtasks directly).
+
+**v0.1.0 release (2026-12-07):** tagged and published via the release
+workflow after three fix iterations (missing TEAM_MEMBERS file the build
+embeds; missing `bun install` steps; Windows binaries must cross-compile
+on Windows runners — workflow is now a per-target matrix — plus desktop
+package metadata (homepage/author/description) and runner disk exhaustion
+on Ubuntu, fixed by freeing disk space and dropping the CLI tree after
+bundling). The release carries 12 CLI archives, macOS/Windows/Ubuntu
+desktop installers (arm64 desktop only on macOS/Windows-x64 + Linux x64
+for v0.1.0), blockmaps, `latest.yml`, and `SHA256SUMS`. The packaging
+templates under `packaging/` were filled with the real v0.1.0 hashes.
+Verified locally: downloaded `photon-windows-x64.zip`, `photon --version`
+prints `0.1.0`, daemon starts, bots work, all under an isolated
+`PHOTON_HOME`. Note the payload repo is private, so the install script's
+download URLs require the repo to be made public before the one-liner
+works for anyone else.
 
 ## Deferred Phase 0 items
 

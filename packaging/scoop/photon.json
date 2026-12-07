@@ -6,11 +6,11 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/ABHISHEK-ROSHAN-000/photon/releases/download/v0.1.0/photon-windows-x64.zip",
-      "hash": "REPLACE_WITH_SHA256SUMS_ENTRY"
+      "hash": "b1319a07d47dc24dce097f717d88f47eff837d0a9c9e06e2aad76dbe79f40762"
     },
     "arm64": {
       "url": "https://github.com/ABHISHEK-ROSHAN-000/photon/releases/download/v0.1.0/photon-windows-arm64.zip",
-      "hash": "REPLACE_WITH_SHA256SUMS_ENTRY"
+      "hash": "a7dc26376393bcf35603ecc6640dcadf5cfc5e940cc55a28b41f0623927065db"
     }
   },
   "bin": "photon.exe",
