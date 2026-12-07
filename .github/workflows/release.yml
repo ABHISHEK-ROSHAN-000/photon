@@ -110,6 +110,16 @@ jobs:
           OPENCODE_CHANNEL: prod
           OPENCODE_VERSION: ${{ env.PHOTON_VERSION }}
         run: bun run build
+      - name: Free disk space (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"/hostedtoolcache/CodeQL || true
+          sudo apt-get clean || true
+          df -h /
+      - name: Drop the CLI build tree (already bundled into the app)
+        shell: bash
+        run: rm -rf packages/cli/dist
       - name: Package desktop installers (Windows)
         if: runner.os == 'Windows'
         working-directory: packages/desktop
