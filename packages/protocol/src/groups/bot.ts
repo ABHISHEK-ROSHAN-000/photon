@@ -93,4 +93,15 @@ export const BotEndpoints = [
   }).annotateMerge(
     annotations("history", "List archived bot conversations", "List archived conversations retained after reset, newest first."),
   ),
+  HttpApiEndpoint.get("bot.delegations", "/api/experimental/bot/:botID/delegations", {
+    params,
+    success: Schema.Struct({ data: Schema.Array(Bot.Delegation) }),
+    error: errors,
+  }).annotateMerge(
+    annotations(
+      "delegations",
+      "List bot delegations",
+      "List delegations sent or received by one bot, newest first. Delegation child sessions are internal and never appear as conversations.",
+    ),
+  ),
 ] as const

@@ -324,6 +324,7 @@ const source = {
   "ui.tool.agent": "{{type}} Agent",
   "ui.tool.agent.default": "Agent",
   "ui.tool.agent.delegating": "Delegating agent…",
+  "ui.tool.delegate": "Delegate",
   "ui.tool.skill": "Skill",
   "ui.tool.other": "Tool",
 

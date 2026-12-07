@@ -25,6 +25,32 @@ export type ToolPreset = typeof ToolPreset.Type
 export const Status = Schema.Literals(["active", "paused"]).annotate({ identifier: "Bot.Status" })
 export type Status = typeof Status.Type
 
+/** Delegation child sessions are unattended (asks denied), like routine run sessions. */
+export const isDelegateSession = (sessionID: string) => sessionID.startsWith("ses_del_")
+
+export const DelegationStatus = Schema.Literals(["running", "completed", "error", "cancelled"]).annotate({
+  identifier: "Bot.DelegationStatus",
+})
+export type DelegationStatus = typeof DelegationStatus.Type
+
+/** One bot-to-bot delegation, persisted when the job starts and settled when its child session idles. */
+export const Delegation = Schema.Struct({
+  id: SessionID.annotate({ description: "Delegation id; also the hidden child session id." }),
+  fromBotID: ID,
+  toBotID: ID,
+  description: Schema.String.annotate({ description: "Short label for the delegated task." }),
+  prompt: Schema.String.annotate({ description: "Full task text given to the target bot." }),
+  status: DelegationStatus,
+  output: Schema.String.pipe(optional).annotate({ description: "Result text when completed." }),
+  error: Schema.String.pipe(optional),
+  time: Schema.Struct({
+    created: DateTimeUtcFromMillis,
+    updated: DateTimeUtcFromMillis,
+    completed: DateTimeUtcFromMillis.pipe(optional),
+  }),
+}).annotate({ identifier: "Bot.Delegation" })
+export interface Delegation extends Schema.Schema.Type<typeof Delegation> {}
+
 const Created = ephemeral({ type: "bot.created", schema: { botID: ID } })
 const Updated = ephemeral({ type: "bot.updated", schema: { botID: ID } })
 const Removed = ephemeral({ type: "bot.removed", schema: { botID: ID } })

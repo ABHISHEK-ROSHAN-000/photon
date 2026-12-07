@@ -395,6 +395,8 @@ export type BotToolPreset = "reader" | "standard" | "custom"
 
 export type BotStatus = "active" | "paused"
 
+export type BotDelegationStatus = "running" | "completed" | "error" | "cancelled"
+
 export type ConnectorState = "disconnected" | "connecting" | "connected" | "error"
 
 export type ConnectorBeginResult = { authUrl: string }
@@ -1178,6 +1180,18 @@ export type AutomationRunInfo = {
   finishedAt?: number
   outcome: AutomationOutcome
   output?: string
+}
+
+export type BotDelegation = {
+  id: SessionID
+  fromBotID: BotID
+  toBotID: BotID
+  description: string
+  prompt: string
+  status: BotDelegationStatus
+  output?: string
+  error?: string
+  time: { created: number; updated: number; completed?: number }
 }
 
 export type ConnectorStatus = {
@@ -5487,6 +5501,10 @@ export type ExperimentalBotLogOutput = { data: Array<SessionMessageInfo1> }["dat
 export type ExperimentalBotHistoryInput = { readonly botID: string }
 
 export type ExperimentalBotHistoryOutput = { data: Array<SessionInfo1> }["data"]
+
+export type ExperimentalBotDelegationsInput = { readonly botID: string }
+
+export type ExperimentalBotDelegationsOutput = { data: Array<BotDelegation> }["data"]
 
 export type ExperimentalVaultListOutput = { data: Array<VaultInfo> }["data"]
 

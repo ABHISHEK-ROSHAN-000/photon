@@ -1,6 +1,6 @@
 export * as Bot from "./bot.js"
 
-import { asc, eq } from "drizzle-orm"
+import { asc, desc, eq } from "drizzle-orm"
 import { Clock, Context, DateTime, Duration, Effect, Layer, Schedule, Schema } from "effect"
 import { Bot } from "@opencode/schema/bot"
 import { Agent } from "./agent.js"
@@ -10,7 +10,7 @@ import { Location } from "./location.js"
 import { AbsolutePath } from "@opencode/schema/schema"
 import { Session } from "./session.js"
 import { SessionMessage } from "./session/message.js"
-import { BotTable } from "./bot/sql.js"
+import { BotTable, BotDelegationTable } from "./bot/sql.js"
 import { makeGlobalNode, Node } from "@opencode/util/effect/app-node"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { FSUtil } from "@opencode/util/fs-util"
@@ -42,6 +42,22 @@ export type PromptInput = Bot.PromptInput
 
 export const RosterEntry = Bot.RosterEntry
 export type RosterEntry = Bot.RosterEntry
+
+export const Delegation = Bot.Delegation
+export type Delegation = Bot.Delegation
+
+export type RecordDelegationInput = {
+  readonly id: import("@opencode/schema/session-id").SessionID
+  readonly fromBotID: ID
+  readonly toBotID: ID
+  readonly description: string
+  readonly prompt: string
+}
+
+export type SettleDelegationInput =
+  | { readonly status: "completed"; readonly output: string }
+  | { readonly status: "error"; readonly error: string }
+  | { readonly status: "cancelled" }
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Bot.NotFoundError", {
   botID: ID,
@@ -114,6 +130,17 @@ export interface Interface {
   readonly history: (
     id: ID,
   ) => Effect.Effect<ReadonlyArray<import("@opencode/schema/session").Session.Info>, NotFoundError>
+  /** Persists a delegation record when its background job starts. */
+  readonly recordDelegation: (input: RecordDelegationInput) => Effect.Effect<void>
+  /** Reopens a settled delegation for a follow-up round. */
+  readonly reopenDelegation: (id: import("@opencode/schema/session-id").SessionID) => Effect.Effect<void>
+  /** Settles a delegation record with its outcome. */
+  readonly settleDelegation: (
+    id: import("@opencode/schema/session-id").SessionID,
+    outcome: SettleDelegationInput,
+  ) => Effect.Effect<void>
+  /** Delegations involving one bot (sent or received), newest first. */
+  readonly delegations: (id: ID) => Effect.Effect<Delegation[], NotFoundError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Bot") {}
@@ -286,7 +313,7 @@ const layer = Layer.effect(
                 primary,
                 session_id: session.id,
                 archived_sessions: [],
-                delegation_depth: input.delegationDepth ?? 0,
+                delegation_depth: input.delegationDepth ?? 1,
                 status: "active",
                 time_created: now,
                 time_updated: now,
@@ -573,6 +600,79 @@ const layer = Layer.effect(
       )
     })
 
+    type DelegationRow = typeof BotDelegationTable.$inferSelect
+
+    const storedDelegation = (row: DelegationRow): Delegation => ({
+      id: row.id,
+      fromBotID: row.from_bot_id,
+      toBotID: row.to_bot_id,
+      description: row.description,
+      prompt: row.prompt,
+      status: row.status,
+      ...(row.output === null ? {} : { output: row.output }),
+      ...(row.error === null ? {} : { error: row.error }),
+      time: {
+        created: DateTime.makeUnsafe(row.time_created),
+        updated: DateTime.makeUnsafe(row.time_updated),
+        ...(row.status === "running" ? {} : { completed: DateTime.makeUnsafe(row.time_updated) }),
+      },
+    })
+
+    const recordDelegation = Effect.fn("Bot.recordDelegation")(function* (input: RecordDelegationInput) {
+      yield* db
+        .insert(BotDelegationTable)
+        .values({
+          id: input.id,
+          from_bot_id: input.fromBotID,
+          to_bot_id: input.toBotID,
+          description: input.description,
+          prompt: input.prompt,
+          status: "running",
+        })
+        .onConflictDoNothing()
+        .run()
+        .pipe(Effect.orDie)
+    })
+
+    const reopenDelegation = Effect.fn("Bot.reopenDelegation")(function* (
+      id: import("@opencode/schema/session-id").SessionID,
+    ) {
+      yield* db
+        .update(BotDelegationTable)
+        .set({ status: "running", output: null, error: null })
+        .where(eq(BotDelegationTable.id, id))
+        .run()
+        .pipe(Effect.orDie)
+    })
+
+    const settleDelegation = Effect.fn("Bot.settleDelegation")(function* (
+      id: import("@opencode/schema/session-id").SessionID,
+      outcome: SettleDelegationInput,
+    ) {
+      yield* db
+        .update(BotDelegationTable)
+        .set({
+          status: outcome.status,
+          output: outcome.status === "completed" ? outcome.output : null,
+          error: outcome.status === "error" ? outcome.error : null,
+        })
+        .where(eq(BotDelegationTable.id, id))
+        .run()
+        .pipe(Effect.orDie)
+    })
+
+    const delegations = Effect.fn("Bot.delegations")(function* (id: ID) {
+      yield* requireBot(id)
+      const rows = yield* db
+        .select()
+        .from(BotDelegationTable)
+        .orderBy(desc(BotDelegationTable.time_created))
+        .limit(200)
+        .pipe(Effect.orDie)
+
+      return rows.filter((row) => row.from_bot_id === id || row.to_bot_id === id).slice(0, 100).map(storedDelegation)
+    })
+
     return Service.of({
       list,
       get,
@@ -588,6 +688,10 @@ const layer = Layer.effect(
       purgeArchived,
       roster,
       history,
+      recordDelegation,
+      reopenDelegation,
+      settleDelegation,
+      delegations,
     })
   }),
 )

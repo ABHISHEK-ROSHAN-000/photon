@@ -874,6 +874,13 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         }),
       ],
     }),
+    Spec.make("delegations", {
+      description: "List a bot's delegations (sent and received)",
+      globalFlags: ServerFlags,
+      params: {
+        botID: Argument.String("botID").pipe(Argument.withDescription("Bot ID")),
+      },
+    }),
     Spec.make("vault", { description: "Inspect the Photon vault" }),
     Spec.make("audit", { description: "Read the Photon audit log" }),
     Spec.make("pause", {

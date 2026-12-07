@@ -16,7 +16,7 @@ import { parseScheduleText } from "@opencode/schema/automation"
 import { relativeTime, triggerLabel, triggerWords } from "@/automations/format"
 import type { BotEntry } from "./source"
 
-type Tab = "overview" | "routines" | "memory" | "history" | "access"
+type Tab = "overview" | "routines" | "delegations" | "memory" | "history" | "access"
 
 type MemoryScope = "global_profile" | "bot_profile" | "global_shared" | "bot_memory"
 
@@ -25,9 +25,21 @@ type MemoryOperation =
   | { action: "patch"; oldText: string; content: string }
   | { action: "remove"; oldText: string }
 
-const READER_TOOLS = ["read", "glob", "grep", "webfetch", "websearch"]
+const READER_TOOLS = [
+  "read",
+  "glob",
+  "grep",
+  "webfetch",
+  "websearch",
+  "gmail_search",
+  "gmail_read",
+  "calendar_list",
+  "calendar_events",
+  "drive_search",
+  "drive_read",
+]
 
-export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAction: () => void }) {
+export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAction: () => void; initialTab?: Tab }) {
   const language = useLanguage()
   const dialog = useDialog()
   const bot = () => props.entry.bot
@@ -62,7 +74,7 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
     editMemoryText: string
     confirmMemory: string
   }>({
-    tab: "overview",
+    tab: props.initialTab ?? "overview",
     name: bot().name,
     description: bot().description ?? "",
     persona: bot().persona ?? "",
@@ -99,6 +111,17 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
       return rows
     },
   )
+
+  const [delegations] = createResource(
+    () => state.tab === "delegations",
+    async () => api().delegations({ botID: bot().id }),
+  )
+
+  const botName = (id: string) => {
+    if (id === bot().id) return bot().name
+
+    return props.siblings.find((entry) => entry.bot.id === id)?.bot.name ?? id
+  }
 
   const automationApi = () => props.entry.ctx.sdk.api.experimental.automation
 
@@ -292,6 +315,7 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
         <div class="flex gap-1" role="tablist" aria-label={language.t("bot.details.overview")}>
           {tabButton("overview", "bot.details.overview")}
           {tabButton("routines", "bot.details.routines")}
+          {tabButton("delegations", "bot.details.delegations")}
           {tabButton("memory", "bot.details.memory")}
           {tabButton("history", "bot.details.history")}
           {tabButton("access", "bot.details.access")}
@@ -952,6 +976,56 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
                       )}
                     </For>
                   </div>
+                )}
+              </For>
+            </Show>
+          </div>
+        </Show>
+
+        <Show when={state.tab === "delegations"}>
+          <div class="flex flex-col gap-2">
+            <p class="text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+              {language.t("bot.details.delegationsNote")}
+            </p>
+            <Show
+              when={!delegations.loading && (delegations() ?? []).length > 0}
+              fallback={
+                <Show when={delegations.loading} fallback={<p class="text-[13px] text-v2-text-text-muted">{language.t("bot.details.delegationsEmpty")}</p>}>
+                  <Loader />
+                </Show>
+              }
+            >
+              <For each={delegations() ?? []}>
+                {(delegation) => (
+                  <details class="group rounded-[8px] bg-v2-background-bg-layer-1 px-3 py-2">
+                    <summary class="flex cursor-pointer items-center justify-between gap-3">
+                      <span class="flex min-w-0 items-center gap-2">
+                        <span class="min-w-0 truncate text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-base">
+                          {delegation.description}
+                        </span>
+                        <span class="shrink-0 text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                          {delegation.fromBotID === bot().id
+                            ? language.t("bot.delegations.sentTo", { name: botName(delegation.toBotID) })
+                            : language.t("bot.delegations.receivedFrom", { name: botName(delegation.fromBotID) })}
+                        </span>
+                      </span>
+                      <span class="flex shrink-0 items-center gap-2 text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                        <span>{language.t(`bot.delegations.status.${delegation.status}`)}</span>
+                        <span>{relativeTime(delegation.time.created, language)}</span>
+                      </span>
+                    </summary>
+                    <div class="mt-2 flex flex-col gap-2">
+                      <p class="whitespace-pre-wrap text-[13px] leading-[var(--line-height-base)] text-v2-text-text-base">{delegation.prompt}</p>
+                      <Show when={delegation.output}>
+                        <p class="whitespace-pre-wrap rounded-[8px] bg-v2-background-bg-base px-3 py-2 text-[13px] leading-[var(--line-height-base)] text-v2-text-text-base">
+                          {delegation.output}
+                        </p>
+                      </Show>
+                      <Show when={delegation.error}>
+                        <p class="whitespace-pre-wrap text-[13px] leading-[var(--line-height-base)] text-v2-text-text-base">{delegation.error}</p>
+                      </Show>
+                    </div>
+                  </details>
                 )}
               </For>
             </Show>

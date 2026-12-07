@@ -1,4 +1,5 @@
 import { Agent } from "@opencode/schema/agent"
+import { Bot } from "@opencode/schema/bot"
 import { VideoID } from "@opencode/schema/generate"
 import { Tool } from "@opencode/schema/tool"
 import { Schema } from "effect"
@@ -28,6 +29,10 @@ const subagent = {
   childSessionID: SessionSchema.ID,
   agent: Schema.String,
   description: Schema.String,
+  // Bot delegations: the child is parented under the target bot's pinned session
+  // while reports still go to parentSessionID (the caller's pinned session).
+  fromBotID: Schema.optionalKey(Bot.ID),
+  toBotID: Schema.optionalKey(Bot.ID),
 }
 
 const CodeMode = Schema.Struct({ kind: Schema.Literal("codemode"), sessionID: SessionSchema.ID, jobID: Schema.String })

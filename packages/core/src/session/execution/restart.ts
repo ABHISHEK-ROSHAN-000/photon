@@ -983,7 +983,10 @@ export const layer = (options?: Options) =>
         notices: Notices,
       ): Effect.fn.Return<boolean> {
         const child = yield* store.get(recovery.childSessionID)
-        if (!child || child.parentID !== recovery.parentSessionID || !(yield* store.get(recovery.parentSessionID))) {
+        // Bot delegations parent the child under the target bot while reporting to the caller.
+        const parentMismatch =
+          recovery.toBotID === undefined ? child?.parentID !== recovery.parentSessionID : child?.parentID === undefined
+        if (!child || parentMismatch || !(yield* store.get(recovery.parentSessionID))) {
           yield* jobs.completeBackground(background.notificationID)
           return false
         }

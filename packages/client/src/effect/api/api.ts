@@ -2712,6 +2712,12 @@ export type ExperimentalBotHistoryOperation<E = never> = (
   input: ExperimentalBotHistoryInput,
 ) => Effect.Effect<ExperimentalBotHistoryOutput, E>
 
+export type ExperimentalBotDelegationsInput = { readonly botID: Bot.ID }
+export type ExperimentalBotDelegationsOutput = ReadonlyArray<Bot.Delegation>
+export type ExperimentalBotDelegationsOperation<E = never> = (
+  input: ExperimentalBotDelegationsInput,
+) => Effect.Effect<ExperimentalBotDelegationsOutput, E>
+
 export type ExperimentalVaultListOutput = ReadonlyArray<Vault.Info>
 export type ExperimentalVaultListOperation<E = never> = () => Effect.Effect<ExperimentalVaultListOutput, E>
 
@@ -3173,6 +3179,7 @@ export interface ExperimentalApi<E = never> {
     readonly pending: ExperimentalBotPendingOperation<E>
     readonly log: ExperimentalBotLogOperation<E>
     readonly history: ExperimentalBotHistoryOperation<E>
+    readonly delegations: ExperimentalBotDelegationsOperation<E>
   }
   readonly vault: {
     readonly list: ExperimentalVaultListOperation<E>

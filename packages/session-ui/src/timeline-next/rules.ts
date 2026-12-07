@@ -33,6 +33,7 @@ const tools = new Map<string, ToolRule>(
     write: file,
     patch: file,
     subagent: { layout: "event" },
+    delegate: { layout: "event" },
   } satisfies Record<string, ToolRule>),
 )
 

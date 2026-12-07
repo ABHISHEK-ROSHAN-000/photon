@@ -102,6 +102,20 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`bot_delegation\` (
+          \`id\` text PRIMARY KEY,
+          \`from_bot_id\` text NOT NULL,
+          \`to_bot_id\` text NOT NULL,
+          \`description\` text NOT NULL,
+          \`prompt\` text NOT NULL,
+          \`status\` text DEFAULT 'running' NOT NULL,
+          \`output\` text,
+          \`error\` text,
+          \`time_created\` integer NOT NULL,
+          \`time_updated\` integer NOT NULL
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`bot\` (
           \`id\` text PRIMARY KEY,
           \`name\` text NOT NULL,
@@ -116,7 +130,7 @@ const schema: Omit<DatabaseMigration.Imperative, "id"> = {
           \`primary\` integer DEFAULT false NOT NULL,
           \`session_id\` text NOT NULL,
           \`archived_sessions\` text DEFAULT '[]' NOT NULL,
-          \`delegation_depth\` integer DEFAULT 0 NOT NULL,
+          \`delegation_depth\` integer DEFAULT 1 NOT NULL,
           \`status\` text DEFAULT 'active' NOT NULL,
           \`time_created\` integer NOT NULL,
           \`time_updated\` integer NOT NULL

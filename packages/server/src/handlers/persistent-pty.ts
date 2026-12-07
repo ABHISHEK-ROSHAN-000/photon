@@ -124,6 +124,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("bot.pending", (ctx) => bot.pending(ctx.params.botID))
       .handle("bot.log", (ctx) => bot.log(ctx.params.botID))
       .handle("bot.history", (ctx) => bot.history(ctx.params.botID))
+      .handle("bot.delegations", (ctx) => bot.delegations(ctx.params.botID))
       .handle("vault.list", () => vault.list())
       .handle("vault.put", (ctx) => vault.put(ctx.payload))
       .handle("vault.remove", (ctx) => vault.remove(ctx.params.entryID))

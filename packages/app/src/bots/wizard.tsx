@@ -72,7 +72,10 @@ export function BotWizard(props: {
 
     if (id === "research") setState("toolPreset", "reader")
 
-    if (id === "chief") setState("primary", true)
+    if (id === "chief") {
+      setState("primary", true)
+      setState("depth", "2")
+    }
   }
 
   const create = async () => {

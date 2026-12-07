@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "da04e9b8-4c24-426f-b2f2-efc1664bc970",
-  "prevIds": ["18e9be9d-6002-48c5-9729-4406b925cf57"],
+  "id": "1dcfe3a5-784c-4c1a-8fd6-78f27e2988c9",
+  "prevIds": ["da04e9b8-4c24-426f-b2f2-efc1664bc970"],
   "ddl": [
     {
       "name": "account_state",
@@ -26,6 +26,10 @@
     },
     {
       "name": "blob_v2",
+      "entityType": "tables"
+    },
+    {
+      "name": "bot_delegation",
       "entityType": "tables"
     },
     {
@@ -828,6 +832,106 @@
       "generated": null,
       "name": "id",
       "entityType": "columns",
+      "table": "bot_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "from_bot_id",
+      "entityType": "columns",
+      "table": "bot_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "to_bot_id",
+      "entityType": "columns",
+      "table": "bot_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "description",
+      "entityType": "columns",
+      "table": "bot_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "prompt",
+      "entityType": "columns",
+      "table": "bot_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'running'",
+      "generated": null,
+      "name": "status",
+      "entityType": "columns",
+      "table": "bot_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "output",
+      "entityType": "columns",
+      "table": "bot_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "error",
+      "entityType": "columns",
+      "table": "bot_delegation"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_created",
+      "entityType": "columns",
+      "table": "bot_delegation"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_updated",
+      "entityType": "columns",
+      "table": "bot_delegation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
       "table": "bot"
     },
     {
@@ -954,7 +1058,7 @@
       "type": "integer",
       "notNull": true,
       "autoincrement": false,
-      "default": "0",
+      "default": "1",
       "generated": null,
       "name": "delegation_depth",
       "entityType": "columns",
@@ -2917,6 +3021,13 @@
       "nameExplicit": false,
       "name": "blob_v2_pk",
       "table": "blob_v2",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "bot_delegation_pk",
+      "table": "bot_delegation",
       "entityType": "pks"
     },
     {

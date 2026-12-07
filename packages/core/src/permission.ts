@@ -265,7 +265,7 @@ const layer = Layer.effect(
         return { effect: "deny" as const, policy: base }
       // Automation run sessions are unattended: shell is always denied there, and any
       // other ask is denied below instead of parking as an unanswerable prompt.
-      const runSession = Automation.isRunSession(input.sessionID)
+      const runSession = Automation.isRunSession(input.sessionID) || Bot.isDelegateSession(input.sessionID)
       if (runSession && input.action === "shell")
         return { effect: "deny" as const, policy: base, message: "Shell commands are not available in unattended runs" }
       const policy = ManagedPolicy.toolPolicy(statements, input, options)

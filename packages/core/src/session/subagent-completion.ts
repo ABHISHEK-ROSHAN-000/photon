@@ -81,15 +81,25 @@ export const deliver = Effect.fnUntraced(function* <E>(
   // Older rows lack the snapshot. Replay their recorded job status and preserve the full report body.
   const state = input.status === "completed" && recovery.outstanding?.length ? "running" : input.status
   const formatted = formatBody(body, recovery.childSessionID, recovery.outstanding)
+  const delegate =
+    recovery.toBotID === undefined
+      ? undefined
+      : { ...(recovery.fromBotID ? { fromBotID: recovery.fromBotID } : {}), toBotID: recovery.toBotID }
   yield* sessions.synthetic({
     ...(input.notificationID ? { id: input.notificationID } : {}),
     sessionID: recovery.parentSessionID,
     description: recovery.description,
     text: BackgroundResult.render(
-      `kind="subagent" sessionID="${recovery.childSessionID}" state="${state}" description="${recovery.description}"`,
+      `kind="${delegate ? "bot-delegate" : "subagent"}" sessionID="${recovery.childSessionID}" state="${state}" description="${recovery.description}"`,
       formatted,
     ),
-    metadata: { source: "subagent", childID: recovery.childSessionID, agent: recovery.agent, state: input.status },
+    metadata: {
+      source: "subagent",
+      childID: recovery.childSessionID,
+      agent: recovery.agent,
+      state: input.status,
+      ...(delegate ? { delegate } : {}),
+    },
   })
   if (input.notificationID) yield* jobs.completeBackground(input.notificationID, recovery.parentSessionID)
 })

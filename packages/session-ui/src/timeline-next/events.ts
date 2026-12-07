@@ -57,7 +57,7 @@ export function toolEvent(tool: SessionMessageAssistantTool): TimelineEvent | un
   const item = {
     kind,
     title: Option.getOrUndefined(decodeText(kind === "shell" ? input.command : input.description)),
-    agent: kind === "subagent" ? Option.getOrUndefined(decodeText(input.agent ?? input.subagent_type)) : undefined,
+    agent: kind === "subagent" ? Option.getOrUndefined(decodeText(input.agent ?? input.subagent_type ?? input.bot)) : undefined,
     sessionID: kind === "subagent" ? (Option.getOrUndefined(decodeText(metadata.sessionID)) ?? followUp) : undefined,
     shellID: kind === "shell" ? Option.getOrUndefined(decodeText(metadata.shellID)) : undefined,
     count,

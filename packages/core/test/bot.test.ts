@@ -166,6 +166,7 @@ describe("Bot service", () => {
       expect(bot.primary).toBe(true)
       expect(bot.sessionID).toBeDefined()
       expect(bot.toolPreset).toBe("standard")
+      expect(bot.delegationDepth).toBe(1)
       expect(bot.workspace).toContain("agents")
 
       const agents = JSON.parse(
@@ -186,6 +187,46 @@ describe("Bot service", () => {
 
       const listed = yield* bots.list()
       expect(listed.map((entry) => entry.id)).toEqual([bot.id, second.id])
+    }),
+  )
+
+  it.effect("delegation records roundtrip through running, settled, and reopened states", () =>
+    Effect.gen(function* () {
+      const bots = yield* setup()
+      const chief = yield* bots.create({ name: "Chief" })
+      const research = yield* bots.create({ name: "Research", toolPreset: "reader" })
+      const childID = Session.ID.make("ses_del_recordtest1234")
+
+      yield* bots.recordDelegation({
+        id: childID,
+        fromBotID: chief.id,
+        toBotID: research.id,
+        description: "Compare pricing",
+        prompt: "Compare A, B, C",
+      })
+      const running = yield* bots.delegations(chief.id)
+      expect(running).toHaveLength(1)
+      expect(running[0]).toMatchObject({
+        id: childID,
+        fromBotID: chief.id,
+        toBotID: research.id,
+        description: "Compare pricing",
+        prompt: "Compare A, B, C",
+        status: "running",
+      })
+      // Visible from the receiving bot too, and only from involved bots.
+      expect(yield* bots.delegations(research.id)).toHaveLength(1)
+
+      yield* bots.settleDelegation(childID, { status: "completed", output: "A is cheapest" })
+      const settled = yield* bots.delegations(chief.id)
+      expect(settled[0]).toMatchObject({ status: "completed", output: "A is cheapest" })
+      expect(settled[0]?.time.completed).toBeDefined()
+
+      yield* bots.reopenDelegation(childID)
+      expect(yield* bots.delegations(chief.id)).toMatchObject([{ status: "running" }])
+
+      yield* bots.settleDelegation(childID, { status: "error", error: "boom" })
+      expect(yield* bots.delegations(research.id)).toMatchObject([{ status: "error", error: "boom" }])
     }),
   )
 

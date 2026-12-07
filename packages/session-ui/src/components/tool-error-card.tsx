@@ -73,6 +73,7 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
       ["glob", "ui.tool.glob"],
       ["grep", "ui.tool.grep"],
       ["subagent", "ui.tool.agent.default"],
+      ["delegate", "ui.tool.delegate"],
       ["webfetch", "ui.tool.webfetch"],
       ["websearch", "ui.tool.websearch"],
       ["shell", "ui.tool.shell"],

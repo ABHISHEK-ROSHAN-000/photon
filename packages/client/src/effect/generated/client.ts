@@ -305,6 +305,8 @@ import type {
   ExperimentalBotLogOutput,
   ExperimentalBotHistoryInput,
   ExperimentalBotHistoryOutput,
+  ExperimentalBotDelegationsInput,
+  ExperimentalBotDelegationsOutput,
   ExperimentalVaultListOutput,
   ExperimentalVaultPutInput,
   ExperimentalVaultPutOutput,
@@ -2047,6 +2049,15 @@ const EndpointExperimentalBotHistory =
       ),
     )
 
+const EndpointExperimentalBotDelegations =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalBotDelegationsInput) =>
+    preserveEffect<ExperimentalBotDelegationsOutput>()(
+      raw["bot.delegations"]({ params: { botID: input["botID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
 const EndpointExperimentalVaultList = (raw: RawClient["server.experimental"]) => () =>
   preserveEffect<ExperimentalVaultListOutput>()(
     raw["vault.list"]({}).pipe(
@@ -2452,6 +2463,7 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     pending: EndpointExperimentalBotPending(raw),
     log: EndpointExperimentalBotLog(raw),
     history: EndpointExperimentalBotHistory(raw),
+    delegations: EndpointExperimentalBotDelegations(raw),
   },
   vault: {
     list: EndpointExperimentalVaultList(raw),

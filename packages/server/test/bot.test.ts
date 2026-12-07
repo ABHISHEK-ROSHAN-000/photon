@@ -48,6 +48,10 @@ it.live("manages bots through the experimental API", () =>
       await expect(api.experimental.bot.get({ botID: "bot_missing" })).rejects.toMatchObject({
         _tag: "BotNotFoundError",
       })
+      expect(await api.experimental.bot.delegations({ botID: chief.id })).toEqual([])
+      await expect(api.experimental.bot.delegations({ botID: "bot_missing" })).rejects.toMatchObject({
+        _tag: "BotNotFoundError",
+      })
 
       const reset = await api.experimental.bot.reset({ botID: chief.id })
       expect(reset.sessionID).not.toBe(chief.sessionID)

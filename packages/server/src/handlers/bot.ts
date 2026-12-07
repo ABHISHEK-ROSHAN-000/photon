@@ -46,6 +46,7 @@ export const makeBot = Effect.gen(function* () {
     pending: (id: Bot.ID) => managed(bots.pending(id).pipe(Effect.map((data) => ({ data })))),
     log: (id: Bot.ID) => managed(bots.log(id).pipe(Effect.map((data) => ({ data })))),
     history: (id: Bot.ID) => managed(bots.history(id).pipe(Effect.map((data) => ({ data })))),
+    delegations: (id: Bot.ID) => managed(bots.delegations(id).pipe(Effect.map((data) => ({ data })))),
   }
 })
 

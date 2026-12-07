@@ -343,6 +343,88 @@ secret in any response) pass; app machine tests (5) pass; `bun run check`
 passes. Testing found and fixed a real bug: `decodeTokenText` fed raw text
 to the schema decoder instead of parsing JSON first.
 
+## Phase 7 — Delegation, templates (onboarding deferred)
+
+> Scope adjusted by user (2026-12-07): the first-run onboarding flow (model
+> picker step, Google/routine offers, Chief proposals) is **removed from
+> Phase 7** and deferred to a later phase. First-run today remains the
+> landing screen's one-click Chief creation plus the New Bot wizard.
+
+- **Engine reuse.** Bot delegation rides opencode's subagent machinery
+  (`SubagentJob`/Job outbox/`SubagentReport`/`BackgroundResult`) rather than
+  a bespoke pipeline: the delegate tool creates a hidden child session
+  under the *target* bot's pinned session (routine-runner precedent),
+  starts a background Job, and returns immediately. Completion is delivered
+  exactly once as a synthetic steer — `<background-result kind="bot-delegate">`
+  — including across daemon restarts. The Job `Recovery` subagent variant
+  gained optional `fromBotID`/`toBotID`; restart recovery
+  (`recoverSubagent`) allows the tree/reporting parent mismatch those
+  fields imply, and `SubagentCompletion.deliver` renders kind `bot-delegate`
+  with `metadata.delegate` when present (notice source stays `"subagent"`,
+  so existing timeline notice handling works unchanged).
+- **Tools** (`core/src/tool/plugin/delegate.ts`, built-in):
+  - `delegate(bot, description, prompt, sessionID?)` — background job to a
+    target bot; follow-ups by sessionID steer the running child. Caller
+    must be a bot session (`metadata.botID`); target resolved via
+    `Bot.Service`; `permission.assert({action:"delegate"})`.
+  - `message_agent(bot, message)` — delivers a steer into the target bot's
+    pinned conversation via `Bot.prompt` (no job, no result tracking);
+    asks like a write.
+  - Guards (`delegationError`): no self-delegation, no cycles (chain in
+    child metadata), paused targets rejected, depth: hop = chain length + 1
+    must be ≤ target's `delegationDepth`. **Default depth changed 0 → 1**
+    (core create default + bot table default via migration-generated table
+    rebuild); Chief→Research works out of the box, a second hop needs the
+    target's depth raised. Existing bots keep their stored depth.
+  - Child sessions (`ses_del_…`) are unattended: permission guard treats
+    them like routine run sessions (shell denied, asks denied; saved
+    per-bot approvals still apply). Reader preset physically lacks both
+    tools (fixed allowlist); custom preset must opt in by name.
+  - Deterministic child session IDs from the tool-call ID; create is
+    adopt-and-validate (parent + metadata), prompt admitted with
+    `resume:false` so the Job owns the busy period (subagent pattern).
+  - A scoped watcher records the settled outcome (completed/error/cancelled
+    + last-assistant text) into the delegation record; delivery itself is
+    the Job pipeline's. Watcher loss on restart leaves the record
+    `running` (display-only consequence; delivery is unaffected).
+- **Record + API.** New `bot_delegation` table (id = child session id,
+  from/to bot, description, prompt, status, output/error, timestamps;
+  migration `20261207071906_delegation` generated via
+  `bun script/migration.ts`). `Bot.recordDelegation/reopenDelegation/
+  settleDelegation/delegations` on the Bot service;
+  `GET /api/experimental/bot/:botID/delegations`; schema
+  `Bot.Delegation` + `Bot.isDelegateSession`. Client regenerated.
+- **Card (session-ui reuse, no new component).** `delegate` joins
+  `subagent` in: `timeline/facts.ts` background set, `timeline/place.ts`
+  subagents category, `timeline-next/rules.ts` event layout,
+  `timeline-next/events.ts` agent fallback (`input.bot`), the
+  `ToolDisplay` taskId/taskSubtitle gates, and the shared subagent
+  renderer (extracted to `renderSubagent`, registered for both names;
+  title falls back to `input.bot`). Error-card/activity-label title maps
+  gained `delegate → ui.tool.delegate` ("Delegate", English source in
+  `packages/ui/src/i18n/en.ts`). **Clicking the card opens the hidden child
+  session** (user decision, parity with subagent) via the unchanged
+  `navigateToSession` path; the completion notice clicks through the same
+  way (`metadata.childID`).
+- **Desktop + CLI.** Bot details gained a **Delegations** tab (sent +
+  received, status, prompt, expandable result/error; `initialTab` prop
+  added) and its stale local READER_TOOLS copy now matches core (includes
+  Google read tools). `photon delegations <botID>` lists records.
+  Wizard: Chief template sets depth 2 (other templates ride the core
+  default 1); templates/personas/presets already existed.
+- **Tests:** core `tool-delegate.test.ts` (guard matrix; execute path with
+  fake Bot/Session/Job/SubagentJob asserting child parentage, metadata,
+  recovery, record; message_agent delivery; self-delegation rejection),
+  `bot.test.ts` (default depth 1; record→settle→reopen roundtrip visible
+  from both bots), server `bot.test.ts` delegations endpoint (empty list,
+  404).
+
+Verification (2026-12-07): core bot/delegate/connector tests pass; server
+bot/connector tests pass; `bun run check` passes; `lint:changed` clean.
+No live bot-to-bot delegation against a real model was run (needs a
+configured provider); the execute path is covered with fakes and the
+delivery path is opencode's own subagent pipeline.
+
 ## Deferred Phase 0 items
 
 - Desktop icon assets are still the imported originals. Regenerate them later;

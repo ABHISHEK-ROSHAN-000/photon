@@ -89,6 +89,8 @@ import { ArtifactTools } from "../tool/plugin/artifact.js"
 import { AutomationTools } from "../tool/plugin/automation.js"
 import { MemoryTools } from "../tool/plugin/memory.js"
 import { Memory } from "../memory.js"
+import { Bot } from "../bot.js"
+import { DelegateTools } from "../tool/plugin/delegate.js"
 import { Connector } from "../connector.js"
 import { GoogleTools } from "../tool/plugin/google.js"
 import { SessionInterruptTool } from "../tool/plugin/session-interrupt.js"
@@ -159,6 +161,7 @@ const nodes = [
   Global.node,
   Memory.node,
   Connector.node,
+  Bot.node,
   httpClient,
   httpFetch,
   Image.node,
@@ -243,6 +246,7 @@ const pre = [
   AutomationTools.Plugin,
   MemoryTools.Plugin,
   GoogleTools.Plugin,
+  DelegateTools.Plugin,
   CancelTool.Plugin,
   CdTool.Plugin,
   MachineTools.Plugin,

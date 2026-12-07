@@ -45,7 +45,7 @@ export function categoryOf(fact: Fact | Placeable): keyof TimelineDetail | undef
 
   if (fact.mode === "edit") return "edit"
 
-  if (fact.name === "subagent") return "subagents"
+  if (fact.name === "subagent" || fact.name === "delegate") return "subagents"
 
   return "tools"
 }

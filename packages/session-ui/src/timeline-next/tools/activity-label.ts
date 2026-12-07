@@ -208,6 +208,7 @@ function toolTitle(name: string, i18n: UiI18n) {
     webfetch: "ui.tool.fetch",
     websearch: "ui.tool.searchWeb",
     subagent: "ui.tool.agent.default",
+    delegate: "ui.tool.delegate",
     shell: "ui.tool.shell",
     execute: "ui.tool.execute",
     edit: "ui.messagePart.title.edit",

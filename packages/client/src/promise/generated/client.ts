@@ -307,6 +307,8 @@ import type {
   ExperimentalBotLogOutput,
   ExperimentalBotHistoryInput,
   ExperimentalBotHistoryOutput,
+  ExperimentalBotDelegationsInput,
+  ExperimentalBotDelegationsOutput,
   ExperimentalVaultListOutput,
   ExperimentalVaultPutInput,
   ExperimentalVaultPutOutput,
@@ -2064,6 +2066,17 @@ export function make(options: ClientOptions) {
             {
               method: "GET",
               path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/history`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        delegations: (input: ExperimentalBotDelegationsInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalBotDelegationsOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/delegations`,
               successStatus: 200,
               declaredStatuses: [400, 401, 404],
               empty: false,

@@ -225,7 +225,7 @@ function placeFact(tool: Tool, id: string, read: Reads, scriptDiffs = true): Pla
       !readImagePath(read.input()) &&
       !currentToolHasLoadedFiles(tool) &&
       !(Predicate.isNumber(repeat) && repeat > 1),
-    background: name === "subagent" || (name === "shell" && read.input().background === true),
+    background: name === "subagent" || name === "delegate" || (name === "shell" && read.input().background === true),
     changes: name === "execute" && scriptDiffs ? scriptChanges(tool, read).length : 0,
   }
 }

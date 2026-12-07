@@ -152,6 +152,7 @@ export const toolInput = Schema.decodeUnknownSync(
     url: optional(Schema.String),
     query: optional(Schema.String),
     agent: optional(Schema.String),
+    bot: optional(Schema.String),
     description: optional(Schema.String),
     command: optional(Schema.String),
     code: optional(Schema.String),
@@ -1614,7 +1615,7 @@ export function ToolDisplay(
   const hideQuestion = () => props.tool === "question" && (props.status === "streaming" || props.status === "running")
 
   const taskId = createMemo(() => {
-    if (props.tool !== "subagent") return undefined
+    if (props.tool !== "subagent" && props.tool !== "delegate") return undefined
 
     return toolMetadata(props.metadata).sessionID || undefined
   })
@@ -1622,7 +1623,7 @@ export function ToolDisplay(
   const taskHref = createMemo(() => sessionLink(taskId(), data.sessionHref))
 
   const taskSubtitle = createMemo(() => {
-    if (props.tool !== "subagent") return undefined
+    if (props.tool !== "subagent" && props.tool !== "delegate") return undefined
 
     return toolInput(props.input).description || taskId()
   })
@@ -2005,9 +2006,10 @@ ToolRegistry.register({
   },
 })
 
-ToolRegistry.register({
-  name: "subagent",
-  render(props) {
+// Bot delegations (`delegate`) reuse the subagent card: same delegating pill,
+// child-busy spinner, and click-through (the app routes delegation children to
+// the target bot's Delegations tab instead of the hidden child session).
+const renderSubagent = (props: ToolProps) => {
     const data = useData()
     const i18n = useI18n()
 
@@ -2018,7 +2020,9 @@ ToolRegistry.register({
       () => metadata().sessionID || taskSession(input().description, data.sessionID, data.store.session),
     )
 
-    const title = createMemo(() => taskAgentName(input().agent, data.store.agent) ?? i18n.t("ui.tool.agent.default"))
+    const title = createMemo(
+      () => taskAgentName(input().agent ?? input().bot, data.store.agent) ?? i18n.t("ui.tool.agent.default"),
+    )
 
     const run = createMemo((state: SubagentRunState) => {
       const id = childSessionId()
@@ -2109,8 +2113,11 @@ ToolRegistry.register({
         </div>
       </Show>
     )
-  },
-})
+}
+
+ToolRegistry.register({ name: "subagent", render: renderSubagent })
+
+ToolRegistry.register({ name: "delegate", render: renderSubagent })
 
 export function ConsoleOutput(props: { command?: string; output: string }) {
   const i18n = useI18n()
