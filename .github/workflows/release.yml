@@ -27,6 +27,8 @@ jobs:
         run: |
           TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
           echo "PHOTON_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        run: bun install
       - name: Build all CLI targets
         working-directory: packages/cli
         env:
@@ -68,6 +70,8 @@ jobs:
         run: |
           TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
           echo "PHOTON_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        run: bun install
       - name: Build the CLI for this platform
         working-directory: packages/cli
         shell: bash
