@@ -169,7 +169,7 @@ export const Plugin = {
             const summaries = messages.filter((m): m is Schema.Json => m !== null).map(summarizeMessage)
             return {
               message: `${summaries.length} message(s)`,
-              data: summaries as Schema.Json,
+              data: json(summaries),
               content: summaries.length
                 ? summaries.map((s) => `- [${s.id}] ${s.date ?? ""} ${s.from ?? ""} — ${s.subject ?? "(no subject)"}\n  ${s.snippet ?? ""}`).join("\n")
                 : "No messages matched.",
@@ -191,7 +191,7 @@ export const Plugin = {
             const summary = summarizeMessage(message)
             return {
               message: `Message ${input.id}`,
-              data: { ...summary, body } as Schema.Json,
+              data: json({ ...summary, body }),
               content: [`From: ${head.from ?? ""}`, `To: ${head.to ?? ""}`, `Subject: ${head.subject ?? ""}`, `Date: ${head.date ?? ""}`, "", body].join("\n"),
             }
           }),
@@ -213,7 +213,7 @@ export const Plugin = {
             })
             return {
               message: `${items.length} calendar(s)`,
-              data: items as Schema.Json,
+              data: json(items),
               content: items.length ? items.map((c) => `- ${c.summary ?? c.id} (${c.timeZone ?? ""})${c.primary ? " [primary]" : ""}`).join("\n") : "No calendars.",
             }
           }),
@@ -253,7 +253,7 @@ export const Plugin = {
             })
             return {
               message: `${items.length} event(s)`,
-              data: items as Schema.Json,
+              data: json(items),
               content: items.length
                 ? items.map((e) => `- [${e.id}] ${e.start ?? ""} — ${e.summary ?? "(no title)"}${e.location ? ` @ ${e.location}` : ""}`).join("\n")
                 : "No events in that range.",
@@ -282,7 +282,7 @@ export const Plugin = {
             })
             return {
               message: `${items.length} file(s)`,
-              data: items as Schema.Json,
+              data: json(items),
               content: items.length ? items.map((f) => `- [${f.id}] ${f.name ?? ""} (${f.mimeType ?? ""}, ${f.modifiedTime ?? ""})`).join("\n") : "No files matched.",
             }
           }),
@@ -310,7 +310,7 @@ export const Plugin = {
             const content = cap(new TextDecoder().decode(bytes.slice(0, 64 * 1024)))
             return {
               message: text(row.name) ?? input.id,
-              data: { id: input.id, name: text(row.name), mimeType: mime, content } as Schema.Json,
+              data: json({ id: input.id, name: text(row.name), mimeType: mime, content }),
               content: `${text(row.name) ?? input.id} (${mime})\n\n${content}`,
             }
           }),
