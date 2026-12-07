@@ -5,8 +5,10 @@
   "type": "module",
   "license": "MIT",
   "homepage": "https://github.com/ABHISHEK-ROSHAN-000/photon",
+  "description": "Photon desktop app — a local-first AI staff for your computer",
   "author": {
-    "name": "Photon"
+    "name": "Photon",
+    "email": "ABHISHEK-ROSHAN-000@users.noreply.github.com"
   },
   "scripts": {
     "typecheck": "bun check --no-script -b",
