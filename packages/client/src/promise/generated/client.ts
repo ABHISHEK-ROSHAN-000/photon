@@ -318,6 +318,16 @@ import type {
   ExperimentalMemoryApplyOutput,
   ExperimentalMemorySearchInput,
   ExperimentalMemorySearchOutput,
+  ExperimentalConnectorStatusInput,
+  ExperimentalConnectorStatusOutput,
+  ExperimentalConnectorConnectInput,
+  ExperimentalConnectorConnectOutput,
+  ExperimentalConnectorCancelInput,
+  ExperimentalConnectorCancelOutput,
+  ExperimentalConnectorDisconnectInput,
+  ExperimentalConnectorDisconnectOutput,
+  ExperimentalConnectorHealthInput,
+  ExperimentalConnectorHealthOutput,
   ExperimentalArtifactsProvidersInput,
   ExperimentalArtifactsProvidersOutput,
   ExperimentalArtifactsListInput,
@@ -2128,6 +2138,68 @@ export function make(options: ClientOptions) {
               method: "POST",
               path: `/api/experimental/memory/search`,
               body: { scope: input?.["scope"], botID: input?.["botID"], query: input?.["query"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+      },
+      connector: {
+        status: (input: ExperimentalConnectorStatusInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalConnectorStatusOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/connector/${encodeURIComponent(input.provider)}`,
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        connect: (input: ExperimentalConnectorConnectInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalConnectorConnectOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/connector/${encodeURIComponent(input.provider)}/connect`,
+              body: {
+                clientJson: input["clientJson"],
+                clientID: input["clientID"],
+                clientSecret: input["clientSecret"],
+              },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        cancel: (input: ExperimentalConnectorCancelInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalConnectorCancelOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/connector/${encodeURIComponent(input.provider)}/cancel`,
+              successStatus: 204,
+              declaredStatuses: [400, 401],
+              empty: true,
+            },
+            requestOptions,
+          ),
+        disconnect: (input: ExperimentalConnectorDisconnectInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalConnectorDisconnectOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/connector/${encodeURIComponent(input.provider)}/disconnect`,
+              successStatus: 204,
+              declaredStatuses: [400, 401],
+              empty: true,
+            },
+            requestOptions,
+          ),
+        health: (input: ExperimentalConnectorHealthInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalConnectorHealthOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/connector/${encodeURIComponent(input.provider)}/health`,
               successStatus: 200,
               declaredStatuses: [400, 401],
               empty: false,

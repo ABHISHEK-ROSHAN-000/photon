@@ -44,6 +44,7 @@ import { Automation } from "@opencode/core/automation"
 import { Bot } from "@opencode/core/bot"
 import { Vault } from "@opencode/core/vault"
 import { Memory } from "@opencode/core/memory"
+import { Connector } from "@opencode/core/connector"
 import { PluginUpdate } from "@opencode/core/plugin/update"
 import { SdkPlugins } from "@opencode/core/plugin/sdk"
 import { WellKnown } from "@opencode/core/wellknown"
@@ -119,6 +120,7 @@ const applicationServiceNodes = [
   Bot.purgeNode,
   Vault.node,
   Memory.node,
+  Connector.node,
   // Read by the blob route.
   BlobStore.node,
   // Started with the server, so its leader election and polling resume jobs even before anyone calls the video API.

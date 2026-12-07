@@ -326,6 +326,8 @@ export type VaultID = string
 
 export type MemoryScope = "global_profile" | "bot_profile" | "global_shared" | "bot_memory"
 
+export type ConnectorProviderID = "google"
+
 export type PermissionReply = "once" | "always" | "reject"
 
 export type PtyID = string
@@ -392,6 +394,10 @@ export type AutomationRunID = string
 export type BotToolPreset = "reader" | "standard" | "custom"
 
 export type BotStatus = "active" | "paused"
+
+export type ConnectorState = "disconnected" | "connecting" | "connected" | "error"
+
+export type ConnectorBeginResult = { authUrl: string }
 
 export type ArtifactCapability = "static" | "server-code" | "sqlite" | "durable-objects"
 
@@ -995,6 +1001,8 @@ export type MemoryFileInfo = {
 
 export type MemorySearchResultEntry = { scope: MemoryScope; botID?: BotID; text: string }
 
+export type ConnectorHealth = { provider: ConnectorProviderID; ok: boolean; account?: string; error?: string }
+
 export type Pty = {
   id: PtyID
   title: string
@@ -1170,6 +1178,14 @@ export type AutomationRunInfo = {
   finishedAt?: number
   outcome: AutomationOutcome
   output?: string
+}
+
+export type ConnectorStatus = {
+  provider: ConnectorProviderID
+  state: ConnectorState
+  account?: string
+  error?: string
+  connectedAt?: number
 }
 
 export type ArtifactProvider = { id: string; name: string; capabilities: Array<ArtifactCapability>; default: boolean }
@@ -2055,6 +2071,15 @@ export type MemoryUpdated = {
   type: "memory.updated"
   location?: LocationRef
   data: { scope: MemoryScope; botID?: BotID }
+}
+
+export type ConnectorUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "connector.updated"
+  location?: LocationRef
+  data: { provider: ConnectorProviderID }
 }
 
 export type SessionUsageUpdated = {
@@ -3445,6 +3470,7 @@ export type V2Event =
   | VaultUpdated
   | VaultRemoved
   | MemoryUpdated
+  | ConnectorUpdated
   | SessionCreated
   | SessionAgentSelected
   | SessionModelSelected
@@ -5038,6 +5064,7 @@ export type EventSubscribeInput = {
         | "vault.updated"
         | "vault.removed"
         | "memory.updated"
+        | "connector.updated"
         | "session.created"
         | "session.agent.selected"
         | "session.model.selected"
@@ -5499,6 +5526,31 @@ export type ExperimentalMemorySearchInput = {
 }
 
 export type ExperimentalMemorySearchOutput = { data: Array<MemorySearchResultEntry> }["data"]
+
+export type ExperimentalConnectorStatusInput = { readonly provider: "google" }
+
+export type ExperimentalConnectorStatusOutput = { data: ConnectorStatus }["data"]
+
+export type ExperimentalConnectorConnectInput = {
+  readonly provider: "google"
+  readonly clientJson?: string | undefined
+  readonly clientID?: string | undefined
+  readonly clientSecret?: string | undefined
+}
+
+export type ExperimentalConnectorConnectOutput = { data: ConnectorBeginResult }["data"]
+
+export type ExperimentalConnectorCancelInput = { readonly provider: "google" }
+
+export type ExperimentalConnectorCancelOutput = void
+
+export type ExperimentalConnectorDisconnectInput = { readonly provider: "google" }
+
+export type ExperimentalConnectorDisconnectOutput = void
+
+export type ExperimentalConnectorHealthInput = { readonly provider: "google" }
+
+export type ExperimentalConnectorHealthOutput = { data: ConnectorHealth }["data"]
 
 export type ExperimentalArtifactsProvidersInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

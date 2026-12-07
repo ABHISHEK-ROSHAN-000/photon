@@ -15,6 +15,7 @@ import { experimentalSettingsAvailable, SettingsExperimental } from "./experimen
 import { SettingsKeybinds } from "./keybinds/keybinds"
 import { SettingsNotifications } from "./notifications/notifications"
 import { SettingsProviders } from "./providers/providers"
+import { SettingsConnectors } from "./connectors/connectors"
 import { SettingsModels } from "./models/models"
 import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
 import { SettingsServerSwitcher } from "./servers/switcher"
@@ -45,6 +46,7 @@ const rootClientTabs = [
 
 const serverTabs = [
   { value: "providers", icon: pageIcons.providers, label: "settings.providers.title" },
+  { value: "connectors", icon: pageIcons.connectors, label: "settings.connectors.title" },
   { value: "models", icon: pageIcons.models, label: "settings.models.title" },
   { value: "extensions", icon: pageIcons.extensions, label: "settings.tab.extensions" },
   { value: "projects", icon: pageIcons.projects, label: "settings.tab.projects" },
@@ -54,6 +56,7 @@ const serverTabs = [
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
   providers: { title: "settings.providers.title", description: "settings.providers.description" },
+  connectors: { title: "settings.connectors.title", description: "settings.connectors.description" },
   models: { title: "settings.models.title", description: "settings.models.description" },
   extensions: { title: "settings.tab.extensions", description: "settings.extensions.description" },
   projects: { title: "settings.projects.title", description: "settings.projects.description" },
@@ -306,6 +309,9 @@ function RootSettings() {
                   surface.select("models")
                 }}
               />
+            </SettingsPanel>
+            <SettingsPanel value="connectors">
+              <SettingsConnectors headerAction={<SettingsServerSwitcher />} />
             </SettingsPanel>
             <SettingsPanel value="models">
               <SettingsModels

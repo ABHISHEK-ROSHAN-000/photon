@@ -13,6 +13,7 @@ import { relativeTime } from "@/automations/format"
 import { useCommand } from "@/shell/commands/command"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
+import { useSettingsDialog } from "@/settings/command"
 import { BotDetails } from "./details"
 import { botPreview, filterBots, sortBots } from "./format"
 import { useBotSource, type BotEntry } from "./source"
@@ -26,6 +27,7 @@ export function BotRoster() {
   const dialog = useDialog()
   const navigate = useNavigate()
   const command = useCommand()
+  const openConnectors = useSettingsDialog("connectors")
 
   const [state, setState] = createStore({ query: "" })
 
@@ -96,6 +98,13 @@ export function BotRoster() {
       category: language.t("command.category.bot"),
       disabled: source.entries().length === 0,
       onSelect: () => void pauseAll(),
+    },
+    {
+      id: "bot.connectGoogle",
+      title: language.t("bot.connectGoogle"),
+      category: language.t("command.category.bot"),
+      disabled: source.targets().length === 0,
+      onSelect: openConnectors,
     },
   ])
 

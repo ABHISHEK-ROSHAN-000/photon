@@ -5,6 +5,7 @@ import { AutomationEndpoints } from "./automation.js"
 import { BotEndpoints } from "./bot.js"
 import { VaultEndpoints } from "./vault.js"
 import { MemoryEndpoints } from "./memory.js"
+import { ConnectorEndpoints } from "./connector.js"
 import { JobEndpoints } from "./job.js"
 import { MachineEndpoints } from "./machine.js"
 import { SpaceEndpoints } from "./space.js"
@@ -21,6 +22,7 @@ export const ExperimentalGroup = PersistentPtyGroup.add(
   ...BotEndpoints,
   ...VaultEndpoints,
   ...MemoryEndpoints,
+  ...ConnectorEndpoints,
   ...ArtifactEndpoints,
   ...JobEndpoints,
   ...MachineEndpoints,

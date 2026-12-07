@@ -354,6 +354,7 @@ export const serverSettings: Entry<SettingsServerTab | "servers">[] = [
   { tab: "projects", label: "settings.tab.projects" },
   { tab: "workspaces", label: "settings.tab.workspaces", keywords: "workspaces disk usage cleanup delete" },
   { tab: "providers", label: "settings.providers.title", keywords: "connect api key credentials" },
+  { tab: "connectors", label: "settings.connectors.title", keywords: "google gmail calendar drive oauth connect" },
   { tab: "models", label: "settings.models.title", keywords: "model picker visibility" },
   {
     tab: "models",

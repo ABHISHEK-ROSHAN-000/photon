@@ -136,7 +136,12 @@ const Handlers = Runtime.handlers(Commands, {
   memory: {
     list: () => import("./commands/handlers/memory/list"),
   },
-  connect: () => import("./commands/handlers/photon-stub"),
+  connect: {
+    status: () => import("./commands/handlers/connect/status"),
+    google: () => import("./commands/handlers/connect/google"),
+    disconnect: () => import("./commands/handlers/connect/disconnect"),
+    health: () => import("./commands/handlers/connect/health"),
+  },
   vault: () => import("./commands/handlers/photon-stub"),
   audit: () => import("./commands/handlers/photon-stub"),
   pause: () => import("./commands/handlers/photon-stub"),

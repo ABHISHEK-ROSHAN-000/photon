@@ -89,6 +89,8 @@ import { ArtifactTools } from "../tool/plugin/artifact.js"
 import { AutomationTools } from "../tool/plugin/automation.js"
 import { MemoryTools } from "../tool/plugin/memory.js"
 import { Memory } from "../memory.js"
+import { Connector } from "../connector.js"
+import { GoogleTools } from "../tool/plugin/google.js"
 import { SessionInterruptTool } from "../tool/plugin/session-interrupt.js"
 import { CancelTool } from "../tool/plugin/cancel.js"
 import { SessionSearchTools } from "../tool/plugin/session-search.js"
@@ -156,6 +158,7 @@ const nodes = [
   FSUtil.node,
   Global.node,
   Memory.node,
+  Connector.node,
   httpClient,
   httpFetch,
   Image.node,
@@ -239,6 +242,7 @@ const pre = [
   ArtifactTools.Plugin,
   AutomationTools.Plugin,
   MemoryTools.Plugin,
+  GoogleTools.Plugin,
   CancelTool.Plugin,
   CdTool.Plugin,
   MachineTools.Plugin,

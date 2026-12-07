@@ -316,6 +316,16 @@ import type {
   ExperimentalMemoryApplyOutput,
   ExperimentalMemorySearchInput,
   ExperimentalMemorySearchOutput,
+  ExperimentalConnectorStatusInput,
+  ExperimentalConnectorStatusOutput,
+  ExperimentalConnectorConnectInput,
+  ExperimentalConnectorConnectOutput,
+  ExperimentalConnectorCancelInput,
+  ExperimentalConnectorCancelOutput,
+  ExperimentalConnectorDisconnectInput,
+  ExperimentalConnectorDisconnectOutput,
+  ExperimentalConnectorHealthInput,
+  ExperimentalConnectorHealthOutput,
   ExperimentalArtifactsProvidersInput,
   ExperimentalArtifactsProvidersOutput,
   ExperimentalArtifactsListInput,
@@ -2092,6 +2102,48 @@ const EndpointExperimentalMemorySearch =
       ),
     )
 
+const EndpointExperimentalConnectorStatus =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalConnectorStatusInput) =>
+    preserveEffect<ExperimentalConnectorStatusOutput>()(
+      raw["connector.status"]({ params: { provider: input["provider"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalConnectorConnect =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalConnectorConnectInput) =>
+    preserveEffect<ExperimentalConnectorConnectOutput>()(
+      raw["connector.connect"]({
+        params: { provider: input["provider"] },
+        payload: { clientJson: input["clientJson"], clientID: input["clientID"], clientSecret: input["clientSecret"] },
+      }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalConnectorCancel =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalConnectorCancelInput) =>
+    preserveEffect<ExperimentalConnectorCancelOutput>()(
+      raw["connector.cancel"]({ params: { provider: input["provider"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConnectorDisconnect =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalConnectorDisconnectInput) =>
+    preserveEffect<ExperimentalConnectorDisconnectOutput>()(
+      raw["connector.disconnect"]({ params: { provider: input["provider"] } }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalConnectorHealth =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalConnectorHealthInput) =>
+    preserveEffect<ExperimentalConnectorHealthOutput>()(
+      raw["connector.health"]({ params: { provider: input["provider"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
 const EndpointExperimentalArtifactsProviders =
   (raw: RawClient["server.experimental"]) => (input?: ExperimentalArtifactsProvidersInput) =>
     preserveEffect<ExperimentalArtifactsProvidersOutput>()(
@@ -2410,6 +2462,13 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     list: EndpointExperimentalMemoryList(raw),
     apply: EndpointExperimentalMemoryApply(raw),
     search: EndpointExperimentalMemorySearch(raw),
+  },
+  connector: {
+    status: EndpointExperimentalConnectorStatus(raw),
+    connect: EndpointExperimentalConnectorConnect(raw),
+    cancel: EndpointExperimentalConnectorCancel(raw),
+    disconnect: EndpointExperimentalConnectorDisconnect(raw),
+    health: EndpointExperimentalConnectorHealth(raw),
   },
   artifacts: {
     providers: EndpointExperimentalArtifactsProviders(raw),

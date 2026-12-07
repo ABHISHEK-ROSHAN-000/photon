@@ -27,6 +27,7 @@ import { makeAutomation } from "./automation"
 import { makeBot } from "./bot"
 import { makeVault } from "./vault"
 import { makeMemory } from "./memory"
+import { makeConnector } from "./connector"
 import { makeJob } from "./job"
 import { makeMachine, makeMachineLink } from "./machine"
 import { makePersistentPtyHandoff } from "./persistent-pty-handoff"
@@ -52,6 +53,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const bot = yield* makeBot
     const vault = yield* makeVault
     const memory = yield* makeMemory
+    const connector = yield* makeConnector
     const machine = yield* makeMachine
     const machineLink = yield* makeMachineLink
     const browserTunnel = yield* makeBrowserTunnel
@@ -128,6 +130,11 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("memory.list", (ctx) => memory.list(ctx.query))
       .handle("memory.apply", (ctx) => memory.apply(ctx.payload))
       .handle("memory.search", (ctx) => memory.search(ctx.payload))
+      .handle("connector.status", (ctx) => connector.status(ctx.params.provider))
+      .handle("connector.connect", (ctx) => connector.connect(ctx.params.provider, ctx.payload))
+      .handle("connector.cancel", (ctx) => connector.cancel(ctx.params.provider))
+      .handle("connector.disconnect", (ctx) => connector.disconnect(ctx.params.provider))
+      .handle("connector.health", (ctx) => connector.health(ctx.params.provider))
       .handle(
         "persistentPty.read",
         Effect.fnUntraced(function* (ctx) {

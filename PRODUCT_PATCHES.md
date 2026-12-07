@@ -276,6 +276,73 @@ server memory API test, util redaction tests pass; app build succeeds.
 Isolated-daemon smoke (temp `PHOTON_HOME`, port 27204): apply/search/list via
 HTTP + `photon memory list` show correct store paths under the temp home.
 
+## Phase 6 — Google connector
+
+- **Schema** (`packages/schema/src/connector.ts`): `Connector.ProviderID`
+  (`"google"`), lifecycle `State` (disconnected/connecting/connected/error),
+  metadata-only `Status`, `ConnectInput`, `BeginResult`, `Health`, and a
+  `connector.updated` event in the public manifest. No secret-bearing shape
+  exists on the wire.
+- **Core service** (`packages/core/src/connector.ts` +
+  `connector/google.ts`): owns the OAuth lifecycle. The user supplies their
+  own Desktop OAuth client (raw `client_secret.json` or ID/secret); PKCE via
+  the proven `core/src/oauth/loopback.ts` (ephemeral loopback port, state
+  check, `prompt=consent` + `access_type=offline` so a refresh token is
+  always returned). Client ID, client secret, and refresh token are sealed
+  in the Phase 3 vault; the KV state row (`connector.<provider>.state`)
+  stores only vault entry IDs plus status metadata. Access tokens live in
+  daemon memory only, cached until shortly before expiry, with a single
+  in-flight refresh shared by concurrent callers; a 401 forces one refresh
+  and retry. `invalid_grant` on refresh flips status to `error` ("access was
+  revoked"). Disconnect best-effort revokes at Google, deletes every vault
+  entry for the provider (by recorded IDs and by label fallback), and clears
+  KV + the token cache.
+- **Tools** (`core/src/tool/plugin/google.ts`): one plugin, 17 direct tools
+  (`codemode: false`). Reads — `gmail_search`, `gmail_read`,
+  `calendar_list`, `calendar_events`, `drive_search`, `drive_read` — use
+  `assertNotDenied` (never prompt; routine sessions can read). Writes —
+  `gmail_draft`, `gmail_send`, `gmail_reply`, `gmail_modify`,
+  `calendar_create`, `calendar_delete`, `drive_upload`, `drive_download`,
+  `drive_create_folder`, `drive_share`, `drive_delete` — go through
+  `permission.assert`, so they ask by default and are denied unattended in
+  routine run sessions (Phase 4 guard). Output is bounded (message headers
+  + snippet search enrichment, 8k-char text caps, 64KiB download caps).
+  Drive text upload uses a dedicated multipart `upload` on the connector
+  service; Google Docs read via `export?mimeType=text/plain`.
+  `Bot.READER_TOOLS` gained the six read tools and still excludes every
+  write/send tool, so reader bots physically cannot send (Phase 1 filter).
+- **API + clients**: experimental endpoints (`connector.status|connect|
+  cancel|disconnect|health` under `/api/experimental/connector`), handler in
+  `packages/server`, `Connector.node` registered in server routes and in
+  the internal-plugin node graph. Client regenerated
+  (`bun run generate` in `packages/client`); this also picked up
+  `connector.updated` in the plugin event union (fixed a core typecheck
+  error in `test/worktree.test.ts`).
+- **Desktop**: Settings → **Connectors** tab (server-scoped, alongside
+  Providers), native settings pattern (`SettingsList`/`SettingsRow`,
+  `@opencode/ui` controls, i18n keys `settings.connectors.*`). Pure state
+  machine in `settings/connectors/machine.ts` (loading / disconnected /
+  connecting / connected / error; live refresh on `connector.updated`),
+  unit-tested transitions. The page explains the unverified-app warning and
+  the 7-day refresh-token expiry of Google Cloud Testing-mode projects.
+  Command palette gains **Connect Google** (bots category) opening the tab.
+- **CLI**: `photon connect status|google|disconnect|health` replaces the
+  Phase 0 stub. `google` takes `--file` or `--client-id/--client-secret`,
+  prints + opens the sign-in URL, and polls status until connected/error.
+- Scopes (one consent): `gmail.modify`, `gmail.send`, `calendar`, `drive`
+  (full Drive/Calendar per plan; Gmail narrowed to modify+send instead of
+  full mail access).
+
+Verification (2026-12-07): core `test/connector.test.ts` (10 tests: client
+JSON parsing, PKCE auth URL, token/id-token decoding, reader tool gap,
+vault storage on begin + cancel unwind, refresh-once caching + health,
+revoked-refresh → error status, disconnect revoke + vault wipe, full
+loopback callback against a fake HttpClient) and server
+`test/connector.test.ts` (status/connect/cancel/disconnect over HTTP, no
+secret in any response) pass; app machine tests (5) pass; `bun run check`
+passes. Testing found and fixed a real bug: `decodeTokenText` fed raw text
+to the schema decoder instead of parsing JSON first.
+
 ## Deferred Phase 0 items
 
 - Desktop icon assets are still the imported originals. Regenerate them later;

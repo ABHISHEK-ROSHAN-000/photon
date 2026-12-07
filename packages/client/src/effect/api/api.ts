@@ -2132,6 +2132,7 @@ export type EventSubscribeInput = {
         | "vault.updated"
         | "vault.removed"
         | "memory.updated"
+        | "connector.updated"
         | "session.created"
         | "session.agent.selected"
         | "session.model.selected"
@@ -2779,6 +2780,52 @@ export type ExperimentalMemorySearchOperation<E = never> = (
   input?: ExperimentalMemorySearchInput,
 ) => Effect.Effect<ExperimentalMemorySearchOutput, E>
 
+export type ExperimentalConnectorStatusInput = { readonly provider: "google" }
+export type ExperimentalConnectorStatusOutput = {
+  readonly provider: "google"
+  readonly state: "disconnected" | "connecting" | "connected" | "error"
+  readonly account?: string | undefined
+  readonly error?: string | undefined
+  readonly connectedAt?: DateTime.Utc | undefined
+}
+export type ExperimentalConnectorStatusOperation<E = never> = (
+  input: ExperimentalConnectorStatusInput,
+) => Effect.Effect<ExperimentalConnectorStatusOutput, E>
+
+export type ExperimentalConnectorConnectInput = {
+  readonly provider: "google"
+  readonly clientJson?: string | undefined
+  readonly clientID?: string | undefined
+  readonly clientSecret?: string | undefined
+}
+export type ExperimentalConnectorConnectOutput = { readonly authUrl: string }
+export type ExperimentalConnectorConnectOperation<E = never> = (
+  input: ExperimentalConnectorConnectInput,
+) => Effect.Effect<ExperimentalConnectorConnectOutput, E>
+
+export type ExperimentalConnectorCancelInput = { readonly provider: "google" }
+export type ExperimentalConnectorCancelOutput = void
+export type ExperimentalConnectorCancelOperation<E = never> = (
+  input: ExperimentalConnectorCancelInput,
+) => Effect.Effect<ExperimentalConnectorCancelOutput, E>
+
+export type ExperimentalConnectorDisconnectInput = { readonly provider: "google" }
+export type ExperimentalConnectorDisconnectOutput = void
+export type ExperimentalConnectorDisconnectOperation<E = never> = (
+  input: ExperimentalConnectorDisconnectInput,
+) => Effect.Effect<ExperimentalConnectorDisconnectOutput, E>
+
+export type ExperimentalConnectorHealthInput = { readonly provider: "google" }
+export type ExperimentalConnectorHealthOutput = {
+  readonly provider: "google"
+  readonly ok: boolean
+  readonly account?: string | undefined
+  readonly error?: string | undefined
+}
+export type ExperimentalConnectorHealthOperation<E = never> = (
+  input: ExperimentalConnectorHealthInput,
+) => Effect.Effect<ExperimentalConnectorHealthOutput, E>
+
 export type ExperimentalArtifactsProvidersInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -3136,6 +3183,13 @@ export interface ExperimentalApi<E = never> {
     readonly list: ExperimentalMemoryListOperation<E>
     readonly apply: ExperimentalMemoryApplyOperation<E>
     readonly search: ExperimentalMemorySearchOperation<E>
+  }
+  readonly connector: {
+    readonly status: ExperimentalConnectorStatusOperation<E>
+    readonly connect: ExperimentalConnectorConnectOperation<E>
+    readonly cancel: ExperimentalConnectorCancelOperation<E>
+    readonly disconnect: ExperimentalConnectorDisconnectOperation<E>
+    readonly health: ExperimentalConnectorHealthOperation<E>
   }
   readonly artifacts: {
     readonly providers: ExperimentalArtifactsProvidersOperation<E>

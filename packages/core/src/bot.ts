@@ -52,8 +52,20 @@ export class InvalidError extends Schema.TaggedError<InvalidError>()("Bot.Invali
   message: Schema.String,
 }) {}
 
-/** Tools a reader bot may use: information gathering only, never mutation or sending. */
-export const READER_TOOLS: readonly string[] = ["read", "glob", "grep", "webfetch", "websearch"]
+/** Tools a reader bot may use: information gathering only, never mutation or sending. Google reads included; every Gmail/Calendar/Drive write or send tool is absent. */
+export const READER_TOOLS: readonly string[] = [
+  "read",
+  "glob",
+  "grep",
+  "webfetch",
+  "websearch",
+  "gmail_search",
+  "gmail_read",
+  "calendar_list",
+  "calendar_events",
+  "drive_search",
+  "drive_read",
+]
 
 const AGENT_ID = Agent.ID.make("bot")
 const RETENTION_MS = Duration.toMillis(Duration.days(30))

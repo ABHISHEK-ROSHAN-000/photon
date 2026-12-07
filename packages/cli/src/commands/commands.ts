@@ -830,7 +830,50 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         }),
       ],
     }),
-    Spec.make("connect", { description: "Connect Photon to Google and other services" }),
+    Spec.make("connect", {
+      description: "Connect Photon to Google and other services",
+      globalFlags: ServerFlags,
+      commands: [
+        Spec.make("status", {
+          description: "Show connector connection status",
+          params: {
+            provider: Argument.String("provider").pipe(
+              Argument.withDescription("Connector provider (default google)"),
+              Argument.optional,
+            ),
+          },
+        }),
+        Spec.make("google", {
+          description: "Connect Google (Gmail, Calendar, Drive) with your own OAuth client",
+          params: {
+            file: Flag.String("file").pipe(
+              Flag.withDescription("Path to client_secret.json (Desktop app type)"),
+              Flag.optional,
+            ),
+            clientID: Flag.String("client-id").pipe(Flag.withDescription("OAuth client ID"), Flag.optional),
+            clientSecret: Flag.String("client-secret").pipe(Flag.withDescription("OAuth client secret"), Flag.optional),
+          },
+        }),
+        Spec.make("disconnect", {
+          description: "Disconnect a connector, revoke its grant, and delete its stored secrets",
+          params: {
+            provider: Argument.String("provider").pipe(
+              Argument.withDescription("Connector provider (default google)"),
+              Argument.optional,
+            ),
+          },
+        }),
+        Spec.make("health", {
+          description: "Run a live health check for a connector",
+          params: {
+            provider: Argument.String("provider").pipe(
+              Argument.withDescription("Connector provider (default google)"),
+              Argument.optional,
+            ),
+          },
+        }),
+      ],
+    }),
     Spec.make("vault", { description: "Inspect the Photon vault" }),
     Spec.make("audit", { description: "Read the Photon audit log" }),
     Spec.make("pause", {
