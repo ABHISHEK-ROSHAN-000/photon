@@ -324,6 +324,8 @@ export type RpcOutput = { output?: any }
 
 export type VaultID = string
 
+export type MemoryScope = "global_profile" | "bot_profile" | "global_shared" | "bot_memory"
+
 export type PermissionReply = "once" | "always" | "reject"
 
 export type PtyID = string
@@ -981,6 +983,17 @@ export type VaultInfo = {
   keyVersion: number
   time: { created: number; updated: number }
 }
+
+export type MemoryFileInfo = {
+  scope: MemoryScope
+  botID?: BotID
+  path: string
+  entries: Array<string>
+  chars: number
+  limit: number
+}
+
+export type MemorySearchResultEntry = { scope: MemoryScope; botID?: BotID; text: string }
 
 export type Pty = {
   id: PtyID
@@ -2033,6 +2046,15 @@ export type VaultRemoved = {
   type: "vault.removed"
   location?: LocationRef
   data: { entryID: VaultID }
+}
+
+export type MemoryUpdated = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "memory.updated"
+  location?: LocationRef
+  data: { scope: MemoryScope; botID?: BotID }
 }
 
 export type SessionUsageUpdated = {
@@ -3422,6 +3444,7 @@ export type V2Event =
   | VaultCreated
   | VaultUpdated
   | VaultRemoved
+  | MemoryUpdated
   | SessionCreated
   | SessionAgentSelected
   | SessionModelSelected
@@ -5014,6 +5037,7 @@ export type EventSubscribeInput = {
         | "vault.created"
         | "vault.updated"
         | "vault.removed"
+        | "memory.updated"
         | "session.created"
         | "session.agent.selected"
         | "session.model.selected"
@@ -5451,6 +5475,30 @@ export type ExperimentalVaultPutOutput = { data: VaultInfo }["data"]
 export type ExperimentalVaultRemoveInput = { readonly entryID: string }
 
 export type ExperimentalVaultRemoveOutput = void
+
+export type ExperimentalMemoryListInput = { readonly botID?: string | undefined }
+
+export type ExperimentalMemoryListOutput = { data: Array<MemoryFileInfo> }["data"]
+
+export type ExperimentalMemoryApplyInput = {
+  readonly scope: "global_profile" | "bot_profile" | "global_shared" | "bot_memory"
+  readonly botID?: string | undefined
+  readonly operations: ReadonlyArray<
+    | { readonly action: "add"; readonly text: string }
+    | { readonly action: "patch"; readonly oldText: string; readonly content: string }
+    | { readonly action: "remove"; readonly oldText: string }
+  >
+}
+
+export type ExperimentalMemoryApplyOutput = { data: MemoryFileInfo }["data"]
+
+export type ExperimentalMemorySearchInput = {
+  readonly scope?: ("global_profile" | "bot_profile" | "global_shared" | "bot_memory") | undefined
+  readonly botID?: string | undefined
+  readonly query?: string | undefined
+}
+
+export type ExperimentalMemorySearchOutput = { data: Array<MemorySearchResultEntry> }["data"]
 
 export type ExperimentalArtifactsProvidersInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined

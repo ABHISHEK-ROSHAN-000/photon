@@ -235,6 +235,47 @@ webhook test pass; app build succeeds. Isolated-daemon smoke (temp
 `routines edit --schedule "every monday 9am"`, stop with no flight → clean
 400 "No run is in flight".
 
+## Phase 5 — Memory (Hermes-style)
+
+Implemented after researching Hermes Agent's memory system, per user direction:
+
+- **Files, not a database.** Four Markdown stores (`§`-separated entries):
+  `~/.photon/memory/{USER,MEMORY}.md` (global profile/shared) and
+  `~/.photon/agents/<bot-id>/memory/{USER,MEMORY}.md` (bot profile/memory).
+  No SQLite index — stores are hard-capped (profiles 1,375 chars, notes
+  2,200), so the whole memory always fits. Writes are atomic (temp + rename).
+- **Frozen snapshot.** `Memory.snapshot(sessionID, botID)` captures all four
+  stores once per session (sanitized: threat-matching entries become
+  `[BLOCKED: …]` placeholders in the snapshot only) and the session-context
+  instruction assembly includes it as its own `core/memory` instruction
+  source. Mid-session writes persist immediately and are visible via the
+  tool's `search`, but join the prompt only from the next session — the
+  Hermes prefix-cache tradeoff, accepted deliberately.
+- **One `memory` tool** (`core/src/tool/plugin/memory.ts`): `add|patch|remove`
+  (batch operations on one target scope, substring-unique patch/remove,
+  whole-entry match wins) plus `search` for live reads. Scope targets are
+  `global_profile|bot_profile|global_shared|bot_memory`; bot scopes resolve
+  the bot from session metadata server-side, so a bot can never name another
+  bot's stores. No permission ask and no review queue (user cut both; Hermes'
+  `write_approval` default is off). Overflow returns the current entries so
+  the bot consolidates itself; exact duplicates are no-ops.
+- **Hygiene:** writes are scanned for injection patterns, invisible Unicode,
+  and registered vault secrets (shared `@opencode/util/redact` registry);
+  snapshots re-scan at load. API is experimental (`/api/experimental/memory`
+  list/apply/search). Desktop Memory tab in bot details groups the four
+  stores with usage, search, add, inline edit, and confirmed delete.
+  `photon memory list [--bot <id>]` for CLI inspection.
+- Gotcha recorded: `Global.home` is the OS user home, not the Photon root —
+  memory paths derive from `path.dirname(global.data)` (the product root),
+  same parent the bot workspace scaffolding uses.
+
+Verification (2026-12-07): `bun run check` passes (37 tasks); lint clean;
+core memory tests (5: roundtrip/patch/search/remove, frozen snapshot,
+isolation + ambiguity + duplicates, overflow, security write/load blocking),
+server memory API test, util redaction tests pass; app build succeeds.
+Isolated-daemon smoke (temp `PHOTON_HOME`, port 27204): apply/search/list via
+HTTP + `photon memory list` show correct store paths under the temp home.
+
 ## Deferred Phase 0 items
 
 - Desktop icon assets are still the imported originals. Regenerate them later;

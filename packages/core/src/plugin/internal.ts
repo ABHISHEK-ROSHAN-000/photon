@@ -87,6 +87,8 @@ import { QuestionTool } from "../tool/plugin/question.js"
 import { ReadTool } from "../tool/plugin/read.js"
 import { ArtifactTools } from "../tool/plugin/artifact.js"
 import { AutomationTools } from "../tool/plugin/automation.js"
+import { MemoryTools } from "../tool/plugin/memory.js"
+import { Memory } from "../memory.js"
 import { SessionInterruptTool } from "../tool/plugin/session-interrupt.js"
 import { CancelTool } from "../tool/plugin/cancel.js"
 import { SessionSearchTools } from "../tool/plugin/session-search.js"
@@ -153,6 +155,7 @@ const nodes = [
   FileSystem.node,
   FSUtil.node,
   Global.node,
+  Memory.node,
   httpClient,
   httpFetch,
   Image.node,
@@ -235,6 +238,7 @@ const pre = [
   ReadTool.Plugin,
   ArtifactTools.Plugin,
   AutomationTools.Plugin,
+  MemoryTools.Plugin,
   CancelTool.Plugin,
   CdTool.Plugin,
   MachineTools.Plugin,

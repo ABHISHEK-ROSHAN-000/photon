@@ -310,6 +310,12 @@ import type {
   ExperimentalVaultPutOutput,
   ExperimentalVaultRemoveInput,
   ExperimentalVaultRemoveOutput,
+  ExperimentalMemoryListInput,
+  ExperimentalMemoryListOutput,
+  ExperimentalMemoryApplyInput,
+  ExperimentalMemoryApplyOutput,
+  ExperimentalMemorySearchInput,
+  ExperimentalMemorySearchOutput,
   ExperimentalArtifactsProvidersInput,
   ExperimentalArtifactsProvidersOutput,
   ExperimentalArtifactsListInput,
@@ -2055,6 +2061,37 @@ const EndpointExperimentalVaultRemove =
       raw["vault.remove"]({ params: { entryID: input["entryID"] } }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalMemoryList =
+  (raw: RawClient["server.experimental"]) => (input?: ExperimentalMemoryListInput) =>
+    preserveEffect<ExperimentalMemoryListOutput>()(
+      raw["memory.list"]({ query: { botID: input?.["botID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalMemoryApply =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalMemoryApplyInput) =>
+    preserveEffect<ExperimentalMemoryApplyOutput>()(
+      raw["memory.apply"]({
+        payload: { scope: input["scope"], botID: input["botID"], operations: input["operations"] },
+      }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalMemorySearch =
+  (raw: RawClient["server.experimental"]) => (input?: ExperimentalMemorySearchInput) =>
+    preserveEffect<ExperimentalMemorySearchOutput>()(
+      raw["memory.search"]({
+        payload: { scope: input?.["scope"], botID: input?.["botID"], query: input?.["query"] },
+      }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
 const EndpointExperimentalArtifactsProviders =
   (raw: RawClient["server.experimental"]) => (input?: ExperimentalArtifactsProvidersInput) =>
     preserveEffect<ExperimentalArtifactsProvidersOutput>()(
@@ -2368,6 +2405,11 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     list: EndpointExperimentalVaultList(raw),
     put: EndpointExperimentalVaultPut(raw),
     remove: EndpointExperimentalVaultRemove(raw),
+  },
+  memory: {
+    list: EndpointExperimentalMemoryList(raw),
+    apply: EndpointExperimentalMemoryApply(raw),
+    search: EndpointExperimentalMemorySearch(raw),
   },
   artifacts: {
     providers: EndpointExperimentalArtifactsProviders(raw),

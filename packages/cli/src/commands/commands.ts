@@ -815,6 +815,21 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         }),
       ],
     }),
+    Spec.make("memory", {
+      description: "Inspect bot and global memory",
+      globalFlags: ServerFlags,
+      commands: [
+        Spec.make("list", {
+          description: "List memory entries by store",
+          params: {
+            botID: Argument.String("botID").pipe(
+              Argument.withDescription("Include this bot's private memory stores"),
+              Argument.optional,
+            ),
+          },
+        }),
+      ],
+    }),
     Spec.make("connect", { description: "Connect Photon to Google and other services" }),
     Spec.make("vault", { description: "Inspect the Photon vault" }),
     Spec.make("audit", { description: "Read the Photon audit log" }),

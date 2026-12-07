@@ -4,6 +4,7 @@ import { BrowserTunnelEndpoint } from "./experimental/browser-tunnel.js"
 import { AutomationEndpoints } from "./automation.js"
 import { BotEndpoints } from "./bot.js"
 import { VaultEndpoints } from "./vault.js"
+import { MemoryEndpoints } from "./memory.js"
 import { JobEndpoints } from "./job.js"
 import { MachineEndpoints } from "./machine.js"
 import { SpaceEndpoints } from "./space.js"
@@ -19,6 +20,7 @@ export const ExperimentalGroup = PersistentPtyGroup.add(
   ...AutomationEndpoints,
   ...BotEndpoints,
   ...VaultEndpoints,
+  ...MemoryEndpoints,
   ...ArtifactEndpoints,
   ...JobEndpoints,
   ...MachineEndpoints,

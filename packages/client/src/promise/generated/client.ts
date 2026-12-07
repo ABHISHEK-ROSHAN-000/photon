@@ -312,6 +312,12 @@ import type {
   ExperimentalVaultPutOutput,
   ExperimentalVaultRemoveInput,
   ExperimentalVaultRemoveOutput,
+  ExperimentalMemoryListInput,
+  ExperimentalMemoryListOutput,
+  ExperimentalMemoryApplyInput,
+  ExperimentalMemoryApplyOutput,
+  ExperimentalMemorySearchInput,
+  ExperimentalMemorySearchOutput,
   ExperimentalArtifactsProvidersInput,
   ExperimentalArtifactsProvidersOutput,
   ExperimentalArtifactsListInput,
@@ -2090,6 +2096,44 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+      },
+      memory: {
+        list: (input?: ExperimentalMemoryListInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalMemoryListOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/memory`,
+              query: { botID: input?.["botID"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        apply: (input: ExperimentalMemoryApplyInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalMemoryApplyOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/memory/apply`,
+              body: { scope: input["scope"], botID: input["botID"], operations: input["operations"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        search: (input?: ExperimentalMemorySearchInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalMemorySearchOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/memory/search`,
+              body: { scope: input?.["scope"], botID: input?.["botID"], query: input?.["query"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
       },
       artifacts: {
         providers: (input?: ExperimentalArtifactsProvidersInput, requestOptions?: RequestOptions) =>

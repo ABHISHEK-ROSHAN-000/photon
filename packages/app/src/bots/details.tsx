@@ -16,7 +16,14 @@ import { parseScheduleText } from "@opencode/schema/automation"
 import { relativeTime, triggerLabel, triggerWords } from "@/automations/format"
 import type { BotEntry } from "./source"
 
-type Tab = "overview" | "routines" | "history" | "access"
+type Tab = "overview" | "routines" | "memory" | "history" | "access"
+
+type MemoryScope = "global_profile" | "bot_profile" | "global_shared" | "bot_memory"
+
+type MemoryOperation =
+  | { action: "add"; text: string }
+  | { action: "patch"; oldText: string; content: string }
+  | { action: "remove"; oldText: string }
 
 const READER_TOOLS = ["read", "glob", "grep", "webfetch", "websearch"]
 
@@ -47,6 +54,13 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
     expandedRoutine: string
     confirmRoutine: string
     webhook: { readonly id: string; readonly secret: string } | undefined
+    memoryScope: MemoryScope
+    memoryText: string
+    memoryQuery: string
+    editMemoryScope: string
+    editMemoryOriginal: string
+    editMemoryText: string
+    confirmMemory: string
   }>({
     tab: "overview",
     name: bot().name,
@@ -68,6 +82,13 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
     expandedRoutine: "",
     confirmRoutine: "",
     webhook: undefined,
+    memoryScope: "bot_memory",
+    memoryText: "",
+    memoryQuery: "",
+    editMemoryScope: "",
+    editMemoryOriginal: "",
+    editMemoryText: "",
+    confirmMemory: "",
   })
 
   const [history] = createResource(
@@ -90,6 +111,28 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
     () => (state.tab === "routines" ? state.expandedRoutine : ""),
     async (id) => (id ? automationApi().runs({ automationID: id }) : []),
   )
+
+  const memoryApi = () => props.entry.ctx.sdk.api.experimental.memory
+
+  const [memoryFiles, memoryActions] = createResource(
+    () => state.tab === "memory",
+    async () => memoryApi().list({ botID: bot().id }),
+  )
+
+  const memoryScopeOptions: { value: MemoryScope; label: string }[] = [
+    { value: "bot_memory", label: language.t("bot.memory.scope.bot_memory") },
+    { value: "bot_profile", label: language.t("bot.memory.scope.bot_profile") },
+    { value: "global_shared", label: language.t("bot.memory.scope.global_shared") },
+    { value: "global_profile", label: language.t("bot.memory.scope.global_profile") },
+  ]
+
+  const applyMemory = (scope: string, operations: MemoryOperation[]) =>
+    // SAFETY: scopes come from the memory list API or the scope select — both closed sets of the four scopes.
+    memoryApi().apply({
+      scope: scope as MemoryScope,
+      botID: scope.startsWith("bot_") ? bot().id : undefined,
+      operations,
+    })
 
   const routineTrigger = () => {
     const parsed = parseScheduleText(state.routineSchedule, Date.now())
@@ -249,6 +292,7 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
         <div class="flex gap-1" role="tablist" aria-label={language.t("bot.details.overview")}>
           {tabButton("overview", "bot.details.overview")}
           {tabButton("routines", "bot.details.routines")}
+          {tabButton("memory", "bot.details.memory")}
           {tabButton("history", "bot.details.history")}
           {tabButton("access", "bot.details.access")}
         </div>
@@ -720,6 +764,197 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
                 </For>
               </Show>
             </div>
+          </div>
+        </Show>
+
+        <Show when={state.tab === "memory"}>
+          <div class="flex flex-col gap-4">
+            <div class="flex flex-col gap-3">
+              <span class="text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-base">
+                {language.t("bot.memory.add")}
+              </span>
+              <div class="flex flex-wrap items-end gap-3">
+                <div class="flex min-w-44 flex-1 flex-col gap-1.5">
+                  <span class={label}>{language.t("bot.memory.scopeLabel")}</span>
+                  <Select
+                    options={memoryScopeOptions}
+                    current={memoryScopeOptions.find((option) => option.value === state.memoryScope)}
+                    value={(option) => option.value}
+                    label={(option) => option.label}
+                    placement="bottom-start"
+                    gutter={6}
+                    onSelect={(option) => option && setState("memoryScope", option.value)}
+                  />
+                </div>
+              </div>
+              <Textarea
+                class="w-full"
+                rows={2}
+                value={state.memoryText}
+                onInput={(event) => setState("memoryText", event.currentTarget.value)}
+              />
+              <div>
+                <Button
+                  size="small"
+                  variant="neutral"
+                  disabled={state.busy || !state.memoryText.trim()}
+                  onClick={() =>
+                    void run(() =>
+                      applyMemory(state.memoryScope, [{ action: "add", text: state.memoryText.trim() }]),
+                    ).then(() => {
+                      setState("memoryText", "")
+
+                      return memoryActions.refetch()
+                    })
+                  }
+                >
+                  {language.t("bot.memory.add")}
+                </Button>
+              </div>
+            </div>
+
+            <TextInput
+              class="w-full"
+              type="search"
+              value={state.memoryQuery}
+              placeholder={language.t("bot.memory.search")}
+              aria-label={language.t("bot.memory.search")}
+              leadingIcon={<Icon name="magnifying-glass" />}
+              onInput={(event) => setState("memoryQuery", event.currentTarget.value)}
+            />
+
+            <Show
+              when={!memoryFiles.loading && (memoryFiles() ?? []).length > 0}
+              fallback={
+                <Show when={memoryFiles.loading} fallback={<p class="text-[13px] text-v2-text-text-muted">{language.t("bot.memory.empty")}</p>}>
+                  <Loader />
+                </Show>
+              }
+            >
+              <For each={memoryFiles() ?? []}>
+                {(file) => (
+                  <div class="flex flex-col gap-2 border-t border-v2-border-border-base pt-3">
+                    <div class="flex items-baseline justify-between gap-3">
+                      <span class="text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-base">
+                        {language.t(`bot.memory.scope.${file.scope}`)}
+                      </span>
+                      <span class="shrink-0 text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                        {file.chars}/{file.limit}
+                      </span>
+                    </div>
+                    <For each={file.entries.filter((entry) => !state.memoryQuery.trim() || entry.toLowerCase().includes(state.memoryQuery.trim().toLowerCase()))}>
+                      {(entry) => (
+                        <div class="flex flex-col gap-2 rounded-[8px] bg-v2-background-bg-layer-1 px-3 py-2">
+                          <Show
+                            when={state.editMemoryScope === file.scope && state.editMemoryOriginal === entry}
+                            fallback={
+                              <div class="flex items-start justify-between gap-3">
+                                <span class="min-w-0 whitespace-pre-wrap break-words text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base">
+                                  {entry}
+                                </span>
+                                <span class="flex shrink-0 items-center gap-1.5">
+                                  <Button
+                                    size="small"
+                                    variant="ghost"
+                                    disabled={state.busy}
+                                    onClick={() => {
+                                      setState("editMemoryScope", file.scope)
+                                      setState("editMemoryOriginal", entry)
+                                      setState("editMemoryText", entry)
+                                    }}
+                                  >
+                                    {language.t("bot.memory.edit")}
+                                  </Button>
+                                  <Show
+                                    when={state.confirmMemory === `${file.scope}\0${entry}`}
+                                    fallback={
+                                      <Button
+                                        size="small"
+                                        variant="danger"
+                                        disabled={state.busy}
+                                        onClick={() => setState("confirmMemory", `${file.scope}\0${entry}`)}
+                                      >
+                                        {language.t("bot.action.delete")}
+                                      </Button>
+                                    }
+                                  >
+                                    <Button
+                                      size="small"
+                                      variant="ghost"
+                                      disabled={state.busy}
+                                      onClick={() => setState("confirmMemory", "")}
+                                    >
+                                      {language.t("bot.action.cancel")}
+                                    </Button>
+                                    <Button
+                                      size="small"
+                                      variant="danger"
+                                      disabled={state.busy}
+                                      onClick={() =>
+                                        void run(() =>
+                                          applyMemory(file.scope, [{ action: "remove", oldText: entry }]),
+                                        ).then(() => {
+                                          setState("confirmMemory", "")
+
+                                          return memoryActions.refetch()
+                                        })
+                                      }
+                                    >
+                                      {language.t("bot.action.delete")}
+                                    </Button>
+                                  </Show>
+                                </span>
+                              </div>
+                            }
+                          >
+                            <div class="flex flex-col gap-2">
+                              <Textarea
+                                class="w-full"
+                                rows={3}
+                                value={state.editMemoryText}
+                                onInput={(event) => setState("editMemoryText", event.currentTarget.value)}
+                              />
+                              <div class="flex items-center justify-end gap-1.5">
+                                <Button
+                                  size="small"
+                                  variant="ghost"
+                                  disabled={state.busy}
+                                  onClick={() => {
+                                    setState("editMemoryScope", "")
+                                    setState("editMemoryOriginal", "")
+                                  }}
+                                >
+                                  {language.t("bot.action.cancel")}
+                                </Button>
+                                <Button
+                                  size="small"
+                                  variant="neutral"
+                                  disabled={state.busy || !state.editMemoryText.trim()}
+                                  onClick={() =>
+                                    void run(() =>
+                                      applyMemory(file.scope, [
+                                        { action: "patch", oldText: entry, content: state.editMemoryText.trim() },
+                                      ]),
+                                    ).then(() => {
+                                      setState("editMemoryScope", "")
+                                      setState("editMemoryOriginal", "")
+
+                                      return memoryActions.refetch()
+                                    })
+                                  }
+                                >
+                                  {language.t("bot.action.save")}
+                                </Button>
+                              </div>
+                            </div>
+                          </Show>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                )}
+              </For>
+            </Show>
           </div>
         </Show>
 

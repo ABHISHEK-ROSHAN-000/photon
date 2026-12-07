@@ -2131,6 +2131,7 @@ export type EventSubscribeInput = {
         | "vault.created"
         | "vault.updated"
         | "vault.removed"
+        | "memory.updated"
         | "session.created"
         | "session.agent.selected"
         | "session.model.selected"
@@ -2730,6 +2731,54 @@ export type ExperimentalVaultRemoveOperation<E = never> = (
   input: ExperimentalVaultRemoveInput,
 ) => Effect.Effect<ExperimentalVaultRemoveOutput, E>
 
+export type ExperimentalMemoryListInput = { readonly botID?: Bot.ID | undefined }
+export type ExperimentalMemoryListOutput = ReadonlyArray<{
+  readonly scope: "global_profile" | "bot_profile" | "global_shared" | "bot_memory"
+  readonly botID?: Bot.ID | undefined
+  readonly path: string
+  readonly entries: ReadonlyArray<string>
+  readonly chars: number
+  readonly limit: number
+}>
+export type ExperimentalMemoryListOperation<E = never> = (
+  input?: ExperimentalMemoryListInput,
+) => Effect.Effect<ExperimentalMemoryListOutput, E>
+
+export type ExperimentalMemoryApplyInput = {
+  readonly scope: "global_profile" | "bot_profile" | "global_shared" | "bot_memory"
+  readonly botID?: Bot.ID | undefined
+  readonly operations: ReadonlyArray<
+    | { readonly action: "add"; readonly text: string }
+    | { readonly action: "patch"; readonly oldText: string; readonly content: string }
+    | { readonly action: "remove"; readonly oldText: string }
+  >
+}
+export type ExperimentalMemoryApplyOutput = {
+  readonly scope: "global_profile" | "bot_profile" | "global_shared" | "bot_memory"
+  readonly botID?: Bot.ID | undefined
+  readonly path: string
+  readonly entries: ReadonlyArray<string>
+  readonly chars: number
+  readonly limit: number
+}
+export type ExperimentalMemoryApplyOperation<E = never> = (
+  input: ExperimentalMemoryApplyInput,
+) => Effect.Effect<ExperimentalMemoryApplyOutput, E>
+
+export type ExperimentalMemorySearchInput = {
+  readonly scope?: ("global_profile" | "bot_profile" | "global_shared" | "bot_memory") | undefined
+  readonly botID?: Bot.ID | undefined
+  readonly query?: string | undefined
+}
+export type ExperimentalMemorySearchOutput = ReadonlyArray<{
+  readonly scope: "global_profile" | "bot_profile" | "global_shared" | "bot_memory"
+  readonly botID?: Bot.ID | undefined
+  readonly text: string
+}>
+export type ExperimentalMemorySearchOperation<E = never> = (
+  input?: ExperimentalMemorySearchInput,
+) => Effect.Effect<ExperimentalMemorySearchOutput, E>
+
 export type ExperimentalArtifactsProvidersInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
 }
@@ -3082,6 +3131,11 @@ export interface ExperimentalApi<E = never> {
     readonly list: ExperimentalVaultListOperation<E>
     readonly put: ExperimentalVaultPutOperation<E>
     readonly remove: ExperimentalVaultRemoveOperation<E>
+  }
+  readonly memory: {
+    readonly list: ExperimentalMemoryListOperation<E>
+    readonly apply: ExperimentalMemoryApplyOperation<E>
+    readonly search: ExperimentalMemorySearchOperation<E>
   }
   readonly artifacts: {
     readonly providers: ExperimentalArtifactsProvidersOperation<E>

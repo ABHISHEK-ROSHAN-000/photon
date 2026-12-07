@@ -26,6 +26,7 @@ import { makeBrowserTunnel } from "./experimental/browser-tunnel"
 import { makeAutomation } from "./automation"
 import { makeBot } from "./bot"
 import { makeVault } from "./vault"
+import { makeMemory } from "./memory"
 import { makeJob } from "./job"
 import { makeMachine, makeMachineLink } from "./machine"
 import { makePersistentPtyHandoff } from "./persistent-pty-handoff"
@@ -50,6 +51,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const automation = yield* makeAutomation
     const bot = yield* makeBot
     const vault = yield* makeVault
+    const memory = yield* makeMemory
     const machine = yield* makeMachine
     const machineLink = yield* makeMachineLink
     const browserTunnel = yield* makeBrowserTunnel
@@ -123,6 +125,9 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("vault.list", () => vault.list())
       .handle("vault.put", (ctx) => vault.put(ctx.payload))
       .handle("vault.remove", (ctx) => vault.remove(ctx.params.entryID))
+      .handle("memory.list", (ctx) => memory.list(ctx.query))
+      .handle("memory.apply", (ctx) => memory.apply(ctx.payload))
+      .handle("memory.search", (ctx) => memory.search(ctx.payload))
       .handle(
         "persistentPty.read",
         Effect.fnUntraced(function* (ctx) {

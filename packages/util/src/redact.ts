@@ -21,6 +21,14 @@ export function registerSecrets(values: Iterable<string>) {
   for (const value of values) registerSecret(value)
 }
 
+export function containsRegisteredSecret(text: string): boolean {
+  for (const secret of secrets) {
+    if (text.includes(secret)) return true
+  }
+
+  return false
+}
+
 export function redactString(text: string): string {
   if (secrets.size === 0) return text
 

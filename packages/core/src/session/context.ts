@@ -19,9 +19,12 @@ import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { InstructionDiscovery } from "../instruction-discovery.js"
 import { Instructions } from "../instructions/index.js"
 import { AgentInstructions } from "../instructions/agent.js"
+import { MemoryInstructions } from "../instructions/memory.js"
 import { InstructionBuiltIns } from "../instructions/builtins.js"
 import { Location } from "../location.js"
 import { MachineInstructions } from "../machine/instructions.js"
+import { Memory } from "../memory.js"
+import { Bot } from "@opencode/schema/bot"
 import { Environments } from "../environments.js"
 import { McpInstructions } from "../mcp/instructions.js"
 import { McpTool } from "../tool/mcp.js"
@@ -116,6 +119,7 @@ const layer = Layer.effect(
     const agentRunner = yield* CodeModeAgents.Service
     const websearch = yield* WebSearch.Service
     const signatures = yield* ThinkingSignature.Service
+    const memory = yield* Memory.Service
 
     const resolveModel = (
       session: SessionSchema.Info,
@@ -206,6 +210,14 @@ const layer = Layer.effect(
         },
       })
       const cwd = yield* sessionCwd.current(session.id)
+      // Bot sessions carry a frozen memory snapshot captured at session start (Hermes pattern):
+      // mid-session writes reach disk immediately but join the prompt next session; the memory
+      // tool's search action reads live state. Non-bot sessions get no snapshot.
+      const botIDRaw = session.metadata?.botID
+      const memorySnapshot =
+        typeof botIDRaw === "string" && botIDRaw.startsWith("bot_")
+          ? yield* memory.snapshot(session.id, Bot.ID.make(botIDRaw))
+          : ""
       const loaded = yield* Effect.all(
         {
           builtins: builtins.load({ cwd: cwd && SessionCwd.describe(cwd, environment.id) }),
@@ -239,6 +251,7 @@ const layer = Layer.effect(
           loaded.builtins,
           loaded.cwd,
           loaded.entries,
+          MemoryInstructions.make(memorySnapshot),
           // Last: it changes whenever the user switches agents, so the sources above stay cached.
           AgentInstructions.make(agent.info),
         ]),
@@ -302,6 +315,7 @@ export const node = makeLocationNode({
     InstructionEntry.node,
     Location.node,
     MachineInstructions.node,
+    Memory.node,
     Environments.node,
     McpInstructions.node,
     McpTool.node,
