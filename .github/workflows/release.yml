@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  cli:
+    name: CLI binaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Build all CLI targets
+        working-directory: packages/cli
+        run: bun run build
+      - name: Package release archives
+        run: |
+          mkdir -p release-assets
+          for dir in packages/cli/dist/cli-*; do
+            target="${dir#packages/cli/dist/cli-}"
+            case "$target" in
+              linux-*) tar -czf "release-assets/photon-$target.tar.gz" -C "$dir/bin" photon ;;
+              *) (cd "$dir/bin" && zip -q "$GITHUB_WORKSPACE/release-assets/photon-$target.zip" photon photon.exe 2>/dev/null || zip -q "$GITHUB_WORKSPACE/release-assets/photon-$target.zip" photon*) ;;
+            esac
+          done
+          ls -la release-assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-assets
+          path: release-assets/*
+
+  desktop:
+    name: Desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: ""
+          - os: macos-latest
+            target: ""
+          - os: ubuntu-latest
+            target: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Build the CLI for this platform
+        working-directory: packages/cli
+        shell: bash
+        run: bun run build --single
+      - name: Build desktop resources
+        working-directory: packages/desktop
+        shell: bash
+        env:
+          PHOTON_CHANNEL: prod
+          OPENCODE_CHANNEL: prod
+          OPENCODE_VERSION: ${{ github.ref_name }}
+        run: bun run build
+      - name: Package desktop app
+        working-directory: packages/desktop
+        shell: bash
+        env:
+          PHOTON_CHANNEL: prod
+          OPENCODE_CHANNEL: prod
+          OPENCODE_VERSION: ${{ github.ref_name }}
+        run: bun run script/pack.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: dist/desktop/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: [cli, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd assets
+          sha256sum photon-* > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create or upload release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --title "Photon $TAG" --generate-notes
+          fi

@@ -263,6 +263,13 @@ export function getConfig() {
         ...base,
         appId,
         productName: "Photon",
+        // Desktop auto-update feed: GitHub Releases (latest.yml manifests + blockmaps per target).
+        publish: {
+          provider: "github",
+          owner: "ABHISHEK-ROSHAN-000",
+          repo: "photon",
+          releaseType: "release",
+        },
         protocols: { name: "Photon", schemes: ["photon"] },
         // An Icon Composer package compiles to Assets.car, which macOS 26 and later draw the app icon from
         // (Dock, Finder, system dialogs and the system icon styles). Older macOS keeps using the ICNS.

@@ -425,6 +425,54 @@ No live bot-to-bot delegation against a real model was run (needs a
 configured provider); the execute path is covered with fakes and the
 delivery path is opencode's own subagent pipeline.
 
+## Phase 8 — Packaging, service, backup
+
+- **Service install** (`photon service install|uninstall|logs`): registers
+  the daemon at login — Windows Scheduled Task `Photon` (schtasks ONLOGON)
+  with Startup-folder shortcut fallback, systemd user unit
+  (`~/.config/systemd/user/photon.service`, enable --now), launchd plist
+  (`ai.photon.daemon`, RunAtLoad+KeepAlive). Unit/plist/task generators are
+  pure functions in `cli/src/services/service-install.ts`, unit-tested.
+  `service logs` tails the daemon log. Log rotation already existed
+  (in-place trim, 50MB→25MB hourly in `util/observability/logging.ts`);
+  log files renamed `opencode*.log` → `photon*.log`.
+- **Backup** (`photon backup create|verify|restore`,
+  `cli/src/services/backup.ts`): bundle directory with a WAL-safe database
+  snapshot (`VACUUM INTO` via bun:sqlite), vault key, config, bot
+  workspaces, and global memory, plus a hashed `manifest.json`. Verify
+  recomputes hashes; restore refuses to run while the daemon is up and
+  re-verifies before overwriting. Bundles contain secrets — documented in
+  README/`docs/security.md`.
+- **Shipping mirrors opencode** (user decision): root `install` script
+  gained download mode (GitHub Releases, OS/arch/baseline/musl detection,
+  `~/.photon/bin`, PATH patching; same `--version/--binary/--no-modify-path`
+  flags as upstream). `.github/workflows/release.yml` builds all CLI
+  targets + desktop per-OS on `v*` tags and publishes
+  `photon-<target>.zip/.tar.gz`, desktop installers, and `SHA256SUMS`.
+  Packaging templates: Homebrew formula + cask and a Scoop manifest under
+  `packaging/` (version/hash placeholders filled per release). npm
+  publishing itself is deferred (needs the `photon` name/scope and tokens);
+  the CLI package already declares bin `photon`.
+- **Desktop updates re-pointed:** prod electron-builder config gained a
+  GitHub publish feed (owner/repo `ABHISHEK-ROSHAN-000/photon`) so release
+  builds emit update manifests/blockmaps; main process gained a small
+  `updater.ts` (packaged prod only, `PHOTON_UPDATES=0` opts out, failures
+  silent). `pack.ts` artifact names fixed to `photon-desktop-*`.
+  Desktop signing remains certificate-gated (unsigned builds; macOS ad-hoc
+  reset already in config).
+- **Docs:** README install section (curl/npm/brew/scoop commands mirroring
+  opencode), `docs/security.md` (no-sandbox statement, vault/backup
+  sensitivity, Google Testing-mode expiry). Onboarding stays deferred
+  from Phase 7.
+
+Verification (2026-12-07): cli backup + service-install generator tests
+pass (create/verify/tamper/restore roundtrip incl. sqlite snapshot);
+desktop electron-builder config tests pass with the new prod publish
+feed; `bun run check` passes; `lint:changed` clean. The release workflow
+itself was not executed (needs a `v*` tag push to this repo); service
+install was not run against the real schedulers (generators are unit
+tested; the Windows task path uses schtasks directly).
+
 ## Deferred Phase 0 items
 
 - Desktop icon assets are still the imported originals. Regenerate them later;

@@ -522,6 +522,19 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       description: "Manage the background server",
       commands: [
         Spec.make("start", { description: "Start the background server" }),
+        Spec.make("install", {
+          description: "Register the daemon to start at login (Scheduled Task / systemd user unit / launchd)",
+        }),
+        Spec.make("uninstall", { description: "Remove the login registration" }),
+        Spec.make("logs", {
+          description: "Print the recent daemon log",
+          params: {
+            lines: Flag.Int("lines").pipe(
+              Flag.withDescription("Number of trailing lines to print"),
+              Flag.withDefault(100),
+            ),
+          },
+        }),
         Spec.make("restart", { description: "Restart the background server" }),
         Spec.make("status", { description: "Show background server status" }),
         Spec.make("stop", { description: "Stop the background server" }),
@@ -890,7 +903,32 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         reason: Flag.String("reason").pipe(Flag.withDescription("Why work is paused"), Flag.optional),
       },
     }),
-    Spec.make("backup", { description: "Back up or restore Photon state" }),
+    Spec.make("backup", {
+      description: "Back up or restore Photon state",
+      commands: [
+        Spec.make("create", {
+          description: "Create a backup bundle (database snapshot, vault key, config, bot workspaces and memory)",
+          params: {
+            target: Argument.String("target").pipe(
+              Argument.withDescription("Backup directory (default: ./photon-backup-<timestamp>)"),
+              Argument.optional,
+            ),
+          },
+        }),
+        Spec.make("verify", {
+          description: "Verify a backup bundle's manifest hashes",
+          params: {
+            path: Argument.String("path").pipe(Argument.withDescription("Backup directory")),
+          },
+        }),
+        Spec.make("restore", {
+          description: "Restore a backup bundle (daemon must be stopped)",
+          params: {
+            path: Argument.String("path").pipe(Argument.withDescription("Backup directory")),
+          },
+        }),
+      ],
+    }),
   ],
 })
 

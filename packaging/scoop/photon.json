@@ -1,0 +1,31 @@
+{
+  "version": "0.1.0",
+  "description": "Local-first AI staff: daemon, desktop app, CLI, and TUI",
+  "homepage": "https://github.com/ABHISHEK-ROSHAN-000/photon",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/ABHISHEK-ROSHAN-000/photon/releases/download/v0.1.0/photon-windows-x64.zip",
+      "hash": "REPLACE_WITH_SHA256SUMS_ENTRY"
+    },
+    "arm64": {
+      "url": "https://github.com/ABHISHEK-ROSHAN-000/photon/releases/download/v0.1.0/photon-windows-arm64.zip",
+      "hash": "REPLACE_WITH_SHA256SUMS_ENTRY"
+    }
+  },
+  "bin": "photon.exe",
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/ABHISHEK-ROSHAN-000/photon/releases/download/v$version/photon-windows-x64.zip"
+      },
+      "arm64": {
+        "url": "https://github.com/ABHISHEK-ROSHAN-000/photon/releases/download/v$version/photon-windows-arm64.zip"
+      }
+    },
+    "hash": {
+      "url": "https://github.com/ABHISHEK-ROSHAN-000/photon/releases/download/v$version/SHA256SUMS"
+    }
+  }
+}

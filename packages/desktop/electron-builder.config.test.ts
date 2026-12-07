@@ -51,8 +51,14 @@ function trimFilter(dir: string, config: Configuration) {
 test.each(channels)("channel identity for $channel", ({ channel, appId }) => {
   const config = load(channel)
   expect(config.appId).toBe(appId)
-  // Photon has no hosted desktop update service yet.
-  expect(config.publish).toBeUndefined()
+  // Prod updates from GitHub Releases; dev/beta channels ship without a publish feed.
+
+  if (channel === "prod") {
+    expect(config.publish).toMatchObject({ provider: "github", owner: "ABHISHEK-ROSHAN-000", repo: "photon" })
+  } else {
+    expect(config.publish).toBeUndefined()
+  }
+
   expect(config.extraMetadata?.desktopName).toBe(`${appId}.desktop`)
   // The executable must never end in `.desktop`: libappimage resolves the
   // AppImage's desktop entry by globbing `*.desktop`, and an ELF matching

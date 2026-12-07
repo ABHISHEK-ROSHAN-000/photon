@@ -8,9 +8,34 @@ Photon is an independent product codebase. It uses an open source coding engine 
 
 Photon is in early development. Phase 0 establishes product identity and isolation; the bot domain, connectors, vault, audit, and memory APIs are built milestone by milestone. Interfaces may change.
 
+## Install
+
+```bash
+# macOS, Linux, or WSL (recommended)
+curl -fsSL https://raw.githubusercontent.com/ABHISHEK-ROSHAN-000/photon/main/install | bash
+
+# or with a package manager
+npm install -g photon
+brew install ABHISHEK-ROSHAN-000/tap/photon   # macOS/Linux CLI
+brew install --cask photon-desktop            # macOS desktop app
+scoop install photon                          # Windows CLI
+```
+
+The install script puts `photon` in `~/.photon/bin` and adds it to your PATH. Pin a version with `--version v0.1.0`, or install a locally built binary with `--binary /path/to/photon`. Requires a release on GitHub; until the first tagged release, build from source (below).
+
+Desktop builds are published on the [releases page](https://github.com/ABHISHEK-ROSHAN-000/photon/releases): `.dmg` for macOS, `.exe` for Windows, `.AppImage`/`.deb`/`.rpm` for Linux. Packaged builds auto-update from GitHub Releases (`PHOTON_UPDATES=0` opts out).
+
+Run the daemon at login and back up your Photon home:
+
+```bash
+photon service install     # start at login (Scheduled Task / systemd user unit / launchd)
+photon backup create       # snapshot database, vault key, config, bots and memory
+photon backup verify ./photon-backup-<timestamp>
+```
+
 ## Requirements
 
-- Bun 1.4 or newer
+- Bun 1.4 or newer (from source)
 - Windows, macOS, or Linux
 - A model provider API key or a compatible local endpoint
 
@@ -49,7 +74,7 @@ Install a binary you built locally:
 ./install --binary /path/to/photon
 ```
 
-Photon does not publish release artifacts yet, so the installer has no download mode and `photon upgrade` is disabled. Builds are not auto-updated.
+Tagged releases (`v*`) publish CLI archives and desktop installers via `.github/workflows/release.yml`; the installer downloads from GitHub Releases. Desktop builds check GitHub Releases for updates (`PHOTON_UPDATES=0` disables); `photon upgrade` stays disabled until Photon publishes its own update packages.
 
 The desktop app is built and packed from `packages/desktop`:
 

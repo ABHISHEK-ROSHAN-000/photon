@@ -102,6 +102,9 @@ const Handlers = Runtime.handlers(Commands, {
   },
   service: {
     start: () => import("./commands/handlers/service/start"),
+    install: () => import("./commands/handlers/service/install"),
+    uninstall: () => import("./commands/handlers/service/uninstall"),
+    logs: () => import("./commands/handlers/service/logs"),
     restart: () => import("./commands/handlers/service/restart"),
     status: () => import("./commands/handlers/service/status"),
     stop: () => import("./commands/handlers/service/stop"),
@@ -146,7 +149,11 @@ const Handlers = Runtime.handlers(Commands, {
   vault: () => import("./commands/handlers/photon-stub"),
   audit: () => import("./commands/handlers/photon-stub"),
   pause: () => import("./commands/handlers/photon-stub"),
-  backup: () => import("./commands/handlers/photon-stub"),
+  backup: {
+    create: () => import("./commands/handlers/backup/create"),
+    verify: () => import("./commands/handlers/backup/verify"),
+    restore: () => import("./commands/handlers/backup/restore"),
+  },
 })
 
 Effect.gen(function* () {

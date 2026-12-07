@@ -1,38 +1,50 @@
 #!/usr/bin/env bash
 set -euo pipefail
 APP=photon
+REPO=${PHOTON_REPO:-ABHISHEK-ROSHAN-000/photon}
 
 MUTED='\033[0;2m'
 RED='\033[0;31m'
+ORANGE='\033[38;5;214m'
 NC='\033[0m' # No Color
 
 usage() {
     cat <<EOF
 Photon Installer
 
-Photon does not publish downloadable release artifacts yet. Build Photon from
-source and install the binary you built with --binary.
-
-Usage: install.sh [options]
+Usage: install [options]
 
 Options:
     -h, --help              Display this help message
-    -b, --binary <path>     Install from a local binary
+    -v, --version <ver>     Install a specific version (e.g. v0.1.0)
+    -b, --binary <path>     Install from a local binary instead of downloading
         --no-modify-path    Don't modify shell config files (.zshrc, .bashrc, etc.)
 
-Example:
+Examples:
+    curl -fsSL https://raw.githubusercontent.com/ABHISHEK-ROSHAN-000/photon/main/install | bash
+    curl -fsSL https://raw.githubusercontent.com/ABHISHEK-ROSHAN-000/photon/main/install | bash -s -- --version v0.1.0
     ./install --binary /path/to/photon
 EOF
 }
 
-binary_path=""
+requested_version=${VERSION:-}
 no_modify_path=false
+binary_path=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -h|--help)
             usage
             exit 0
+            ;;
+        -v|--version)
+            if [[ -n "${2:-}" ]]; then
+                requested_version="$2"
+                shift 2
+            else
+                echo -e "${RED}Error: --version requires a version argument${NC}"
+                exit 1
+            fi
             ;;
         -b|--binary)
             if [[ -n "${2:-}" ]]; then
@@ -47,40 +59,15 @@ while [[ $# -gt 0 ]]; do
             no_modify_path=true
             shift
             ;;
-        -v|--version)
-            if [[ -n "${2:-}" ]]; then
-                echo -e "${MUTED}Ignoring --version; install a locally built binary with --binary.${NC}" >&2
-                shift 2
-            else
-                echo -e "${RED}Error: --version requires a version argument${NC}"
-                exit 1
-            fi
-            ;;
         *)
-            echo -e "${RED}Warning: Unknown option '$1'${NC}" >&2
+            echo -e "${ORANGE}Warning: Unknown option '$1'${NC}" >&2
             shift
             ;;
     esac
 done
 
-if [ -z "$binary_path" ]; then
-    echo -e "${RED}Photon release downloads are not available yet.${NC}" >&2
-    echo -e "${MUTED}Build Photon from source, then run: ./install --binary /path/to/photon${NC}" >&2
-    exit 1
-fi
-
-if [ ! -f "$binary_path" ]; then
-    echo -e "${RED}Error: Binary not found at ${binary_path}${NC}"
-    exit 1
-fi
-
 INSTALL_DIR=$HOME/.photon/bin
 mkdir -p "$INSTALL_DIR"
-
-installed_binary="$APP"
-case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) installed_binary="$APP.exe" ;;
-esac
 
 print_message() {
     local level=$1
@@ -92,9 +79,108 @@ print_message() {
     echo -e "${color}${message}${NC}"
 }
 
-print_message info "\n${MUTED}Installing ${NC}$APP ${MUTED}from: ${NC}$binary_path"
-cp "$binary_path" "$INSTALL_DIR/$installed_binary"
-chmod 755 "$INSTALL_DIR/$installed_binary"
+installed_binary="$APP"
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) installed_binary="$APP.exe" ;;
+esac
+
+install_from_binary() {
+    print_message info "\n${MUTED}Installing ${NC}$APP ${MUTED}from: ${NC}$binary_path"
+    cp "$binary_path" "$INSTALL_DIR/$installed_binary"
+    chmod 755 "$INSTALL_DIR/$installed_binary"
+}
+
+if [ -n "$binary_path" ]; then
+    if [ ! -f "$binary_path" ]; then
+        echo -e "${RED}Error: Binary not found at ${binary_path}${NC}"
+        exit 1
+    fi
+    install_from_binary
+else
+    raw_os=$(uname -s)
+    case "$raw_os" in
+        Darwin*) os="darwin" ;;
+        Linux*) os="linux" ;;
+        MINGW*|MSYS*|CYGWIN*) os="windows" ;;
+        *) echo -e "${RED}Error: Unsupported OS: $raw_os${NC}"; exit 1 ;;
+    esac
+
+    arch=$(uname -m)
+    case "$arch" in
+        aarch64|arm64) arch="arm64" ;;
+        x86_64) arch="x64" ;;
+    esac
+
+    needs_baseline=false
+    if [ "$arch" = "x64" ] && [ "$os" = "darwin" ]; then
+        if ! sysctl -n machdep.cpu.features 2>/dev/null | grep -qw AVX2; then
+            needs_baseline=true
+        fi
+    fi
+    if [ "$arch" = "x64" ] && [ "$os" = "linux" ]; then
+        if [ -r /proc/cpuinfo ] && ! grep -qwi avx2 /proc/cpuinfo 2>/dev/null; then
+            needs_baseline=true
+        fi
+    fi
+
+    is_musl=false
+    if [ "$os" = "linux" ] && { [ -f /etc/alpine-release ] || ldd --version 2>&1 | grep -qi musl; }; then
+        is_musl=true
+    fi
+
+    target="$os-$arch"
+    if [ "$needs_baseline" = "true" ]; then
+        target="$target-baseline"
+    fi
+    if [ "$is_musl" = "true" ]; then
+        target="$target-musl"
+    fi
+
+    if [ -z "$requested_version" ]; then
+        requested_version=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+    fi
+    if [ -z "$requested_version" ]; then
+        echo -e "${RED}Error: Failed to determine the latest Photon version${NC}"
+        exit 1
+    fi
+    case "$requested_version" in
+        v*) tag="$requested_version" ;;
+        *) tag="v$requested_version" ;;
+    esac
+
+    if [ "$os" = "linux" ]; then
+        asset="photon-$target.tar.gz"
+    else
+        asset="photon-$target.zip"
+    fi
+    url="https://github.com/$REPO/releases/download/$tag/$asset"
+
+    print_message info "\n${MUTED}Installing ${NC}$APP ${MUTED}version: ${NC}$tag"
+    tmp_dir="${TMPDIR:-/tmp}/photon_install_$$"
+    mkdir -p "$tmp_dir"
+    trap 'rm -rf "$tmp_dir"' EXIT
+
+    if ! curl -fsSL "$url" -o "$tmp_dir/$asset"; then
+        echo -e "${RED}Error: Download failed: $url${NC}"
+        echo -e "${MUTED}Releases: https://github.com/$REPO/releases${NC}"
+        exit 1
+    fi
+
+    if [ "$os" = "linux" ]; then
+        tar -xzf "$tmp_dir/$asset" -C "$tmp_dir"
+    elif command -v unzip >/dev/null 2>&1; then
+        unzip -q "$tmp_dir/$asset" -d "$tmp_dir"
+    else
+        tar -xf "$tmp_dir/$asset" -C "$tmp_dir"
+    fi
+
+    if [ ! -f "$tmp_dir/$installed_binary" ]; then
+        echo -e "${RED}Error: $installed_binary not found in downloaded archive${NC}"
+        exit 1
+    fi
+    mv "$tmp_dir/$installed_binary" "$INSTALL_DIR/$installed_binary"
+    chmod 755 "$INSTALL_DIR/$installed_binary"
+fi
 
 path_added=false
 add_to_path() {
@@ -116,26 +202,23 @@ add_to_path() {
 
 XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
 
-current_shell=$(basename "$SHELL")
+current_shell=$(basename "${SHELL:-bash}")
 case $current_shell in
     fish)
         config_files="$HOME/.config/fish/config.fish"
-    ;;
+        ;;
     zsh)
         config_files="${ZDOTDIR:-$HOME}/.zshrc ${ZDOTDIR:-$HOME}/.zshenv $XDG_CONFIG_HOME/zsh/.zshrc $XDG_CONFIG_HOME/zsh/.zshenv"
-    ;;
+        ;;
     bash)
         config_files="$HOME/.bashrc $HOME/.bash_profile $HOME/.profile $XDG_CONFIG_HOME/bash/.bashrc $XDG_CONFIG_HOME/bash/.bash_profile"
-    ;;
-    ash)
+        ;;
+    ash|sh)
         config_files="$HOME/.ashrc $HOME/.profile /etc/profile"
-    ;;
-    sh)
-        config_files="$HOME/.ashrc $HOME/.profile /etc/profile"
-    ;;
+        ;;
     *)
         config_files="$HOME/.bashrc $HOME/.bash_profile $XDG_CONFIG_HOME/bash/.bashrc $XDG_CONFIG_HOME/bash/.bash_profile"
-    ;;
+        ;;
 esac
 
 if [[ "$no_modify_path" != "true" ]]; then
@@ -153,7 +236,6 @@ if [[ "$no_modify_path" != "true" ]]; then
             fish) new_config_file="$HOME/.config/fish/config.fish" ;;
             *) new_config_file="" ;;
         esac
-
         if [[ -n $new_config_file ]]; then
             mkdir -p "$(dirname "$new_config_file")"
             touch "$new_config_file"
@@ -162,12 +244,18 @@ if [[ "$no_modify_path" != "true" ]]; then
     fi
 
     if [[ -n $config_file ]]; then
-        add_to_path "$config_file" "export PATH=\"$INSTALL_DIR:\$PATH\""
+        case $current_shell in
+            fish) add_to_path "$config_file" "fish_add_path $INSTALL_DIR" ;;
+            *) add_to_path "$config_file" "export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
+        esac
     fi
 fi
 
+echo ""
+echo -e "${MUTED}Photon installed to ${NC}$INSTALL_DIR/$installed_binary"
+echo ""
 if [[ "$path_added" == "true" ]]; then
-    print_message info "\n${MUTED}Restart your shell or run:${NC} source $config_file"
+    echo -e "Restart your shell or run:${NC} source $config_file"
 fi
-
-print_message info "${MUTED}Installed${NC} $APP ${MUTED}to${NC} $INSTALL_DIR/$installed_binary"
+echo -e "photon ${MUTED}# Run Photon${NC}"
+echo ""
