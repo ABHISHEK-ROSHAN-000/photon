@@ -20,8 +20,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+      - name: Resolve version
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          echo "PHOTON_VERSION=${TAG#v}" >> "$GITHUB_ENV"
       - name: Build all CLI targets
         working-directory: packages/cli
+        env:
+          OPENCODE_VERSION: ${{ env.PHOTON_VERSION }}
         run: bun run build
       - name: Package release archives
         run: |
@@ -47,17 +56,23 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            target: ""
           - os: macos-latest
-            target: ""
           - os: ubuntu-latest
-            target: ""
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+      - name: Resolve version
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          echo "PHOTON_VERSION=${TAG#v}" >> "$GITHUB_ENV"
       - name: Build the CLI for this platform
         working-directory: packages/cli
         shell: bash
+        env:
+          OPENCODE_VERSION: ${{ env.PHOTON_VERSION }}
         run: bun run build --single
       - name: Build desktop resources
         working-directory: packages/desktop
@@ -65,20 +80,48 @@ jobs:
         env:
           PHOTON_CHANNEL: prod
           OPENCODE_CHANNEL: prod
-          OPENCODE_VERSION: ${{ github.ref_name }}
+          OPENCODE_VERSION: ${{ env.PHOTON_VERSION }}
         run: bun run build
-      - name: Package desktop app
+      - name: Package desktop installers (Windows)
+        if: runner.os == 'Windows'
         working-directory: packages/desktop
         shell: bash
         env:
           PHOTON_CHANNEL: prod
           OPENCODE_CHANNEL: prod
-          OPENCODE_VERSION: ${{ github.ref_name }}
-        run: bun run script/pack.ts
+          OPENCODE_VERSION: ${{ env.PHOTON_VERSION }}
+        run: |
+          bunx electron-builder --win --publish never --config electron-builder.config.ts
+          mkdir -p "$RUNNER_TEMP/desktop-out"
+          cp dist/photon-desktop-win-*.exe dist/latest.yml "$RUNNER_TEMP/desktop-out/" 2>/dev/null || cp dist/photon-desktop-win-*.exe "$RUNNER_TEMP/desktop-out/"
+      - name: Package desktop installers (macOS)
+        if: runner.os == 'macOS'
+        working-directory: packages/desktop
+        shell: bash
+        env:
+          PHOTON_CHANNEL: prod
+          OPENCODE_CHANNEL: prod
+          OPENCODE_VERSION: ${{ env.PHOTON_VERSION }}
+        run: |
+          bunx electron-builder --mac --publish never -c.mac.identity=null --config electron-builder.config.ts
+          mkdir -p "$RUNNER_TEMP/desktop-out"
+          cp dist/photon-desktop-mac-* "$RUNNER_TEMP/desktop-out/"
+      - name: Package desktop installers (Linux)
+        if: runner.os == 'Linux'
+        working-directory: packages/desktop
+        shell: bash
+        env:
+          PHOTON_CHANNEL: prod
+          OPENCODE_CHANNEL: prod
+          OPENCODE_VERSION: ${{ env.PHOTON_VERSION }}
+        run: |
+          bunx electron-builder --linux --publish never --config electron-builder.config.ts
+          mkdir -p "$RUNNER_TEMP/desktop-out"
+          cp dist/photon-desktop-linux-* "$RUNNER_TEMP/desktop-out/"
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
-          path: dist/desktop/*
+          path: ${{ runner.temp }}/desktop-out/*
           if-no-files-found: error
 
   release:
