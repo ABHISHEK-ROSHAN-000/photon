@@ -33,12 +33,13 @@ jobs:
             os: ubuntu-latest
           - target: linux-x64-baseline-musl
             os: ubuntu-latest
-          - target: darwin-arm64
-            os: macos-latest
-          - target: darwin-x64
-            os: macos-latest
-          - target: darwin-x64-baseline
-            os: macos-latest
+          # macOS builds temporarily skipped: hosted macOS runners are capacity-limited.
+          # - target: darwin-arm64
+          #   os: macos-latest
+          # - target: darwin-x64
+          #   os: macos-latest
+          # - target: darwin-x64-baseline
+          #   os: macos-latest
           - target: windows-arm64
             os: windows-latest
           - target: windows-x64
@@ -79,8 +80,8 @@ jobs:
         include:
           - os: windows-latest
             cliTarget: windows-x64-baseline
-          - os: macos-latest
-            cliTarget: darwin-arm64
+          # - os: macos-latest
+          #   cliTarget: darwin-arm64
           - os: ubuntu-latest
             cliTarget: linux-x64-baseline
     steps:
