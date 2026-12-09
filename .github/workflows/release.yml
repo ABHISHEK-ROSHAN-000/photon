@@ -146,6 +146,8 @@ jobs:
           bunx electron-builder --mac --publish never -c.mac.identity=null --config electron-builder.config.ts
           mkdir -p "$RUNNER_TEMP/desktop-out"
           cp dist/photon-desktop-mac-* "$RUNNER_TEMP/desktop-out/"
+          cp dist/latest-mac.yml "$RUNNER_TEMP/desktop-out/" 2>/dev/null || true
+          cp dist/*.zip.blockmap "$RUNNER_TEMP/desktop-out/" 2>/dev/null || true
       - name: Package desktop installers (Linux)
         if: runner.os == 'Linux'
         working-directory: packages/desktop
@@ -158,6 +160,8 @@ jobs:
           bunx electron-builder --linux --publish never --config electron-builder.config.ts
           mkdir -p "$RUNNER_TEMP/desktop-out"
           cp dist/photon-desktop-linux-* "$RUNNER_TEMP/desktop-out/"
+          cp dist/latest-linux.yml "$RUNNER_TEMP/desktop-out/" 2>/dev/null || true
+          cp dist/*.AppImage.blockmap "$RUNNER_TEMP/desktop-out/" 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
