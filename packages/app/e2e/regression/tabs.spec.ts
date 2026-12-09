@@ -1270,9 +1270,7 @@ for (const [screen, href] of [
   })
 }
 
-test("the collapsed sidebar peeks from a resting toggle, Escape cancels a pending peek, and a click docks it", async ({
-  page,
-}) => {
+test("the collapsed sidebar peeks from its toggle or the edge, resizes the chat, and a click docks it", async ({ page }) => {
   await mockWorkspace(page, {
     name: "Tabs",
     sessions: [a],
@@ -1286,8 +1284,23 @@ test("the collapsed sidebar peeks from a resting toggle, Escape cancels a pendin
     .locator('[data-slot="collapsed-sidebar-toggle"]')
     .getByRole("button", { name: "Toggle sidebar", exact: true })
 
+  const main = page.locator("main")
+  const mainWidth = () => main.evaluate((element) => element.getBoundingClientRect().width)
+  const peekSurface = sidebar.locator('[data-slot="vertical-tabs-peek-surface"]')
+
+  const peekChatOverlap = () =>
+    page.evaluate(() => {
+      const surface = document.querySelector<HTMLElement>('[data-slot="vertical-tabs-peek-surface"]')
+      const chat = document.querySelector<HTMLElement>("main")
+
+      if (!surface || !chat) throw new Error("Sidebar peek or chat is missing")
+
+      return surface.getBoundingClientRect().right - chat.getBoundingClientRect().left
+    })
+
   await expect(sidebar).toHaveAttribute("data-state", "closed")
   await expect(toggle).toBeVisible()
+  const closedWidth = await mainWidth()
   // See "tab preview opens cold": pause at a fixed offset from an explicit install time.
   const start = Date.now()
   await page.clock.install({ time: start })
@@ -1301,8 +1314,30 @@ test("the collapsed sidebar peeks from a resting toggle, Escape cancels a pendin
 
   await page.mouse.move(600, 400)
   await toggle.hover()
-  await page.clock.runFor(600)
+  await page.clock.runFor(800)
   await expect(sidebar).toHaveAttribute("data-peek", "")
+  await expect.poll(mainWidth).toBeLessThan(closedWidth)
+  await expect(peekSurface).toHaveCSS("box-shadow", "none")
+  await expect.poll(peekChatOverlap).toBeLessThanOrEqual(1)
+
+  await page.mouse.move(600, 400)
+  await page.clock.runFor(1_000)
+  await expect(sidebar).not.toHaveAttribute("data-peek")
+  await expect.poll(mainWidth).toBeGreaterThan(closedWidth - 1)
+
+  await page.mouse.move(4, 100)
+  await page.clock.runFor(300)
+  await expect(sidebar).toHaveAttribute("data-peek", "")
+  await expect.poll(mainWidth).toBeLessThan(closedWidth)
+  await expect.poll(peekChatOverlap).toBeLessThanOrEqual(1)
+
+  await page.mouse.move(600, 400)
+  await page.clock.runFor(1_000)
+  await expect(sidebar).not.toHaveAttribute("data-peek")
+  await expect.poll(mainWidth).toBeGreaterThan(closedWidth - 1)
+
+  await toggle.hover()
+  await page.clock.runFor(800)
 
   // Docking from the peek hands the sidebar over, and the peek ends once the dock lands.
   await toggle.click()

@@ -1,5 +1,4 @@
-/* The closed sidebar peeks in the docked sidebar's own box, over the content and without resizing its zero-width aside,
-   so docking from a peek only has to move the layout. */
+/* A peek slides in the docked sidebar's box while the shell reserves its revealed width in the layout. */
 [data-slot="vertical-tabs-sidebar"][data-peek] > [data-slot="vertical-tabs-panel"] {
   inset-inline-end: auto;
   width: var(--sidebar-peek-width);
@@ -14,12 +13,6 @@
 
 [data-slot="vertical-tabs-sidebar"][data-peek] [data-slot="vertical-tabs-peek-surface"] {
   display: block;
-}
-
-/* A peek also covers the docked sidebar's gap before the content, as end inset, so its contents sit where they do
-   docked. */
-[data-slot="vertical-tabs-sidebar"][data-peek] [data-slot="vertical-tabs-mount"] {
-  padding-inline-end: calc(var(--sidebar-inset-end) + var(--shell-inline-inset, 8px));
 }
 
 /* The collapsed toggle is the one in reach while the sidebar peeks; the docked one's spot stays empty. */

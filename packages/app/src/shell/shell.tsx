@@ -172,14 +172,18 @@ function MainShell(props: ParentProps) {
   // The docked sidebar and its peek are one sidebar, shown as far in as whichever has it further.
   const sidebarHidden = () => (sidebar.peek === undefined ? sidebar.closed : Math.min(sidebar.closed, 1 - sidebar.peek))
 
-  // A peek slides the contents in its own box, where docking slides them by sizing the aside. Reduced motion fades
-  // them in place instead.
-  const paintSidebarContents = () => {
+  // Both the dock and the peek reserve the visible width, so main follows the sidebar as it opens and closes.
+  // A peek slides the contents in its own box; reduced motion fades them in place instead.
+  const paintSidebar = () => {
+    const hidden = sidebarHidden()
+    const aside = state.tabsAside
+
+    if (aside) aside.style.width = `${layout.tabsSidebar.width() * (1 - hidden)}px`
+
     const mount = state.tabsMount
 
     if (!mount) return
     const peeking = sidebar.peek !== undefined
-    const hidden = sidebarHidden()
     const fade = peeking && prefersReducedMotion()
     const rtl = document.documentElement.dir === "rtl"
     const shift = peeking && !fade && hidden > 0 ? `translateX(${(rtl ? 100 : -100) * hidden}%)` : ""
@@ -188,8 +192,7 @@ function MainShell(props: ParentProps) {
     mount.style.transform = shift
 
     if (peekSurface) {
-      // Lifted while it floats, and settling as a dock lands. It fades with the contents, so its hairline and shadow,
-      // which reach past its end edge, leave with them rather than lingering at the window's edge.
+      // Keep the peek's backing surface aligned with the sliding contents.
       peekSurface.style.opacity = peeking ? `${sidebar.closed * Number(opacity || 1)}` : ""
       peekSurface.style.transform = shift
     }
@@ -211,12 +214,8 @@ function MainShell(props: ParentProps) {
     // The aside's real width moves main's edge with the sidebar's; its contents keep their width, pinned to that edge.
     paint: (closed) => {
       sidebar.closed = closed
-      const aside = state.tabsAside
-
-      if (aside) aside.style.width = `${layout.tabsSidebar.width() * (1 - closed)}px`
-
       // Dims the contents, background included, as they leave and brightens them as they arrive.
-      paintSidebarContents()
+      paintSidebar()
       paintCollapsedSlots(closed)
     },
     // The contents slide by their own width, which a peek widens past the docked sidebar's.
@@ -235,7 +234,7 @@ function MainShell(props: ParentProps) {
     panel: () => state.tabsPanel,
     paint: (shown) => {
       sidebar.peek = shown
-      paintSidebarContents()
+      paintSidebar()
     },
     whenDocked: sidebarMotion.whenSettled,
   })
@@ -330,9 +329,7 @@ function MainShell(props: ParentProps) {
             data-state={preferences.appearance.sidebarOpen() ? "open" : "closed"}
             data-peek={peek.shown() ? "" : undefined}
             style={{
-              "--sidebar-peek-width": peek.shown()
-                ? `calc(${layout.tabsSidebar.width()}px + var(--shell-inline-inset, 8px))`
-                : `${layout.tabsSidebar.width()}px`,
+              "--sidebar-peek-width": `${layout.tabsSidebar.width()}px`,
             }}
             ref={(element) => setState("tabsAside", element)}
             class="relative z-10 h-full min-h-0 shrink-0"
@@ -355,7 +352,7 @@ function MainShell(props: ParentProps) {
                 ref={peekSurface}
                 data-slot="vertical-tabs-peek-surface"
                 aria-hidden="true"
-                class="pointer-events-none absolute inset-y-0 end-0 bg-v2-background-bg-deep shadow-[var(--v2-elevation-floating)]"
+                class="pointer-events-none absolute inset-y-0 end-0 bg-v2-background-bg-deep"
                 style={{ width: "var(--sidebar-peek-width)" }}
               />
               <div
