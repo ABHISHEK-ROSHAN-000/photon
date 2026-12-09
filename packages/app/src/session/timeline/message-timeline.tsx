@@ -719,11 +719,13 @@ function MessageTimelineView(
                           botID={id}
                           avatar={botEntry()?.bot.avatar}
                           name={botEntry()?.bot.name ?? id}
-                          class="size-5 shrink-0"
+                          class="size-9 shrink-0"
                         />
-                        <span class="max-w-36 truncate text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
-                          {botEntry()?.bot.name ?? id}
-                        </span>
+                        <Show when={(botEntry()?.bot.name ?? id) !== childTitle()}>
+                          <span class="max-w-36 truncate text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                            {botEntry()?.bot.name ?? id}
+                          </span>
+                        </Show>
                       </div>
                     )}
                   </Show>

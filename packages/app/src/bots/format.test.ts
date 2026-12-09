@@ -1,10 +1,18 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test"
+import { dict } from "@/runtime/i18n/en"
 import { ServerConnection } from "@/runtime/server/registry"
-import { botPreview, filterBots, sortBots } from "./format"
+import { botActivityTime, botPreview, filterBots, sortBots } from "./format"
 import type { BotEntry } from "./source"
 
 // SAFETY: the roster helpers under test read only bot fields; ctx is never touched.
 const stubCtx = {} as BotEntry["ctx"]
+
+// SAFETY: botActivityTime reads only the language's intl() and t().
+const language = {
+  intl: () => "en-US",
+  t: (key: keyof typeof dict, params: Record<string, string | number> = {}) =>
+    dict[key].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params[name])),
+} as Parameters<typeof botActivityTime>[1]
 
 function entry(name: string, overrides: Partial<BotEntry["bot"]> = {}): BotEntry {
   return {
@@ -58,5 +66,29 @@ describe("bot roster helpers", () => {
     expect(botPreview(entry("Chief", { description: "Leads" }))).toBe("Leads")
     expect(botPreview(entry("Chief", { description: "Leads", lastPreview: "Hi" }))).toBe("Hi")
     expect(botPreview(entry("Chief", {}))).toBeUndefined()
+  })
+
+  test("preview strips markdown formatting", () => {
+    expect(botPreview(entry("Chief", { lastPreview: "✅ **Test routine succeeded**" }))).toBe(
+      "✅ Test routine succeeded",
+    )
+    expect(botPreview(entry("Chief", { lastPreview: "Ran `daily` [the routine](https://example.com)" }))).toBe(
+      "Ran daily the routine",
+    )
+    expect(botPreview(entry("Chief", { lastPreview: "A *quick* _check_ ~~done~~" }))).toBe("A quick check done")
+  })
+
+  afterEach(() => setSystemTime())
+
+  test("activity time is relative for five minutes, then clock time, weekday, and date", () => {
+    const now = new Date(2026, 0, 15, 19, 34).getTime()
+
+    setSystemTime(now)
+    expect(botActivityTime(now - 30_000, language)).toBe("Just now")
+    expect(botActivityTime(now - 5 * 60_000, language)).toBe("5m ago")
+    expect(botActivityTime(now - 6 * 60_000, language)).toBe("7:28 PM")
+    expect(botActivityTime(new Date(2026, 0, 14, 9, 5).getTime(), language)).toBe("Yesterday")
+    expect(botActivityTime(new Date(2026, 0, 13, 9, 5).getTime(), language)).toBe("Tue")
+    expect(botActivityTime(new Date(2025, 11, 25, 9, 5).getTime(), language)).toBe("Dec 25, 2025")
   })
 })

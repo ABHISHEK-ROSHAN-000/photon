@@ -44,6 +44,9 @@ test("shows a pinned bot identity and resets its conversation by archiving it", 
   const header = page.locator("[data-session-title]")
   await expect(header.getByRole("img", { name: "Chief", exact: true })).toBeVisible()
   await expect(header.getByRole("button", { name: "Chief", exact: true })).toHaveCount(0)
+  await expect(header.getByText("Chief", { exact: true })).toHaveCount(1)
+  const headerAvatarBox = await header.getByRole("img", { name: "Chief", exact: true }).boundingBox()
+  expect(headerAvatarBox?.width).toBe(36)
   await expect(header.locator('[data-slot="session-location-trigger"]')).toHaveCount(0)
 
   await header.getByRole("button", { name: "More options", exact: true }).click()
@@ -82,8 +85,16 @@ test("customizes a legacy bot avatar with the Bloub editor controls", async ({ p
   })
 
   const row = page.locator('[data-slot="bot-roster"]').getByRole("listitem").filter({ hasText: bot.name })
-  const detailsTrigger = row.getByRole("button", { name: "Bot details", exact: true })
-  await detailsTrigger.click()
+  const tile = row.getByRole("button")
+
+  await expect(row).toHaveClass(/bg-v2-background-bg-layer-03/)
+  await expect(row.getByRole("button", { name: "Bot details", exact: true })).toHaveCount(0)
+  const avatarBox = await row.getByRole("img", { name: bot.name, exact: true }).boundingBox()
+  expect(avatarBox).not.toBeNull()
+  expect(avatarBox!.width).toBe(68)
+  await expect(row.getByText(bot.name, { exact: true })).toHaveCSS("font-size", "16px")
+
+  await tile.click({ button: "right" })
   await page.getByRole("menu").getByRole("menuitem", { name: "Bot details", exact: true }).click()
 
   const details = page.getByRole("dialog", { name: bot.name, exact: true })
@@ -112,7 +123,7 @@ test("customizes a legacy bot avatar with the Bloub editor controls", async ({ p
 
   await details.getByRole("button", { name: "Cancel", exact: true }).click()
   await expect(details).toBeHidden()
-  await expect(detailsTrigger).toBeFocused()
+  await expect(tile).toBeFocused()
 })
 
 for (const direction of ["ltr", "rtl"] as const) {

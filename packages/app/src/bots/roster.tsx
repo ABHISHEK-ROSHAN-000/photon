@@ -9,13 +9,12 @@ import { useNavigate } from "@solidjs/router"
 import { For, Show, createMemo, startTransition } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
-import { relativeTime } from "@/automations/format"
 import { useCommand } from "@/shell/commands/command"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
 import { useSettingsDialog } from "@/settings/command"
 import { BotDetails } from "./details"
-import { botPreview, filterBots, sortBots } from "./format"
+import { botActivityTime, botPreview, filterBots, sortBots } from "./format"
 import { useBotSource, type BotEntry } from "./source"
 import { BotWizard } from "./wizard"
 
@@ -173,53 +172,50 @@ export function BotRoster() {
 
                 return (
                   <div
-                    class="group relative flex items-center gap-2.5 rounded-[10px] px-2 py-2 hover:bg-v2-background-bg-layer-1"
-                    classList={{ "bg-v2-background-bg-layer-1": selected() }}
+                    class="relative rounded-[12px]"
+                    classList={{
+                      "bg-v2-background-bg-layer-03": selected(),
+                      "hover:bg-v2-background-bg-layer-02": !selected(),
+                    }}
                     role="listitem"
                   >
-                    <button
-                      type="button"
-                      class="flex min-w-0 flex-1 items-center gap-2.5 text-start"
-                      aria-current={selected() ? "true" : undefined}
-                      onClick={() => open(entry)}
-                    >
-                      <span class="relative shrink-0">
-                        <BotAvatar botID={entry.bot.id} avatar={entry.bot.avatar} name={entry.bot.name} class="size-10" />
-                        <Show when={entry.bot.running && !selected()}>
-                          <span class="absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full bg-[#3b82f6] ring-2 ring-v2-background-bg-base" />
-                        </Show>
-                      </span>
-                      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span class="flex items-center gap-1.5">
-                          <span class="min-w-0 truncate text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-base">
-                            {entry.bot.name}
-                          </span>
-                          <Show when={entry.bot.primary}>
-                            <span class="shrink-0 text-v2-icon-icon-muted">
-                              <Icon name="check" size="small" />
-                            </span>
-                          </Show>
-                          <span class="ms-auto shrink-0 text-[11px] leading-[var(--line-height-compact)] text-v2-text-text-faint">
-                            <Show when={entry.bot.lastActivityAt}>{(at) => relativeTime(at(), language)}</Show>
-                          </span>
-                        </span>
-                        <span class="truncate text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
-                          {preview() ?? language.t(`bot.status.${entry.bot.status}`)}
-                        </span>
-                      </span>
-                    </button>
-                    <Menu modal={false} gutter={4} placement="bottom-end">
-                      <Menu.Trigger
-                        as={IconButton}
-                        variant="ghost-muted"
-                        size="small"
-                        aria-label={language.t("bot.action.details")}
-                        icon={<Icon name="outline-dots" />}
+                    <Menu.Context modal={false}>
+                      <Menu.Context.Trigger
+                        as="button"
+                        type="button"
                         ref={(element) => (detailsTrigger = element)}
-                        class="shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-[expanded]:opacity-100"
-                      />
-                      <Menu.Portal>
-                        <Menu.Content class="w-52">
+                        class="flex w-full min-w-0 items-center gap-1 rounded-[12px] ps-0 pe-[18px] py-0 text-start"
+                        aria-current={selected() ? "true" : undefined}
+                        aria-haspopup="menu"
+                        onClick={() => open(entry)}
+                      >
+                        <span class="relative shrink-0">
+                          <BotAvatar botID={entry.bot.id} avatar={entry.bot.avatar} name={entry.bot.name} class="size-[68px]" />
+                          <Show when={entry.bot.running && !selected()}>
+                            <span class="absolute -end-0.5 -bottom-0.5 size-3 rounded-full bg-[#3b82f6] ring-2 ring-v2-background-bg-base" />
+                          </Show>
+                        </span>
+                        <span class="flex min-w-0 flex-1 flex-col gap-1">
+                          <span class="flex items-center gap-1.5">
+                            <span class="min-w-0 truncate text-[16px] leading-[var(--line-height-base)] font-semibold text-v2-text-text-base">
+                              {entry.bot.name}
+                            </span>
+                            <span class="ms-auto shrink-0 text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                              <Show when={entry.bot.lastActivityAt}>{(at) => botActivityTime(at(), language)}</Show>
+                            </span>
+                          </span>
+                          <span class="truncate text-[14px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                            {preview() ?? language.t(`bot.status.${entry.bot.status}`)}
+                          </span>
+                        </span>
+                      </Menu.Context.Trigger>
+                      <Menu.Context.Portal>
+                        <Menu.Context.Content
+                          class="w-52"
+                          onCloseAutoFocus={(event) => {
+                            if (dialog.active) event.preventDefault()
+                          }}
+                        >
                           <Menu.Item onSelect={() => open(entry)}>{language.t("bot.action.open")}</Menu.Item>
                           <Menu.Item onSelect={() => openDetails(entry, detailsTrigger)}>{language.t("bot.action.details")}</Menu.Item>
                           <Show when={entry.bot.running}>
@@ -254,9 +250,9 @@ export function BotRoster() {
                             </Menu.Item>
                           </Show>
                           <Menu.Item onSelect={() => openDetails(entry, detailsTrigger)}>{language.t("bot.action.reset")}</Menu.Item>
-                        </Menu.Content>
-                      </Menu.Portal>
-                    </Menu>
+                        </Menu.Context.Content>
+                      </Menu.Context.Portal>
+                    </Menu.Context>
                   </div>
                 )
               }}
