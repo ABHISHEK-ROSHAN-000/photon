@@ -107,8 +107,8 @@ export const DESKTOP_MENU: DesktopMenu[] = [
     items: [
       {
         type: "item",
-        labelKey: "desktop.menu.newSession",
-        command: "tab.new",
+        labelKey: "desktop.menu.newBot",
+        command: "bot.new",
         accelerator: { macos: "Cmd+N" },
       },
       {
@@ -272,19 +272,27 @@ export const DESKTOP_MENU: DesktopMenu[] = [
     id: "help",
     labelKey: "desktop.menu.help",
     items: [
-      { type: "item", labelKey: "desktop.menu.documentation", href: "https://opencode.ai/docs" },
-      { type: "item", labelKey: "desktop.menu.supportForum", href: "https://discord.com/invite/opencode" },
+      {
+        type: "item",
+        labelKey: "desktop.menu.documentation",
+        href: "https://github.com/ABHISHEK-ROSHAN-000/photon#readme",
+      },
+      {
+        type: "item",
+        labelKey: "desktop.menu.supportForum",
+        href: "https://github.com/ABHISHEK-ROSHAN-000/photon/issues",
+      },
       { type: "item", labelKey: "desktop.menu.exportLogs", command: "logs.export" },
       { type: "separator" },
       {
         type: "item",
         labelKey: "desktop.menu.shareFeedback",
-        href: "https://github.com/anomalyco/opencode/issues/new?template=feature_request.yml",
+        href: "https://github.com/ABHISHEK-ROSHAN-000/photon/issues/new",
       },
       {
         type: "item",
         labelKey: "desktop.menu.reportBug",
-        href: "https://github.com/anomalyco/opencode/issues/new?template=bug_report.yml",
+        href: "https://github.com/ABHISHEK-ROSHAN-000/photon/issues/new",
       },
     ],
   },

@@ -410,7 +410,7 @@ export const SettingsGeneral: Component = () => {
           <div class="settings-tab-header-actions">
             <ExternalLink
               data-action="settings-help-feedback"
-              href="https://opencode.ai/desktop-feedback"
+              href="https://github.com/ABHISHEK-ROSHAN-000/photon/issues/new"
               class="inline-flex items-center gap-1.5 text-13-regular text-v2-text-text-muted no-underline hover:text-v2-text-text-base hover:underline"
             >
               {language.t("settings.helpFeedback")}

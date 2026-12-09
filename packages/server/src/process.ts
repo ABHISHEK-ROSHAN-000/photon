@@ -131,7 +131,10 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
       applicationScope,
     )
     if (lifecycle) {
-      yield* installRestartContinuity(Context.get(context, SessionRestart.Service)).pipe(
+      yield* installRestartContinuity(
+        Context.get(context, SessionRestart.Service),
+        Context.get(context, Automation.Service),
+      ).pipe(
         Effect.provideService(Scope.Scope, applicationScope),
       )
     }
@@ -301,6 +304,11 @@ function unavailable(status: Status.State) {
  * never released. Claims are written when execution starts (see SessionExecution), so recovery covers
  * graceful restarts and unclean deaths alike — no shutdown hook participates.
  */
-const installRestartContinuity = Effect.fnUntraced(function* (restart: SessionRestart.Interface) {
-  yield* Effect.forkScoped(restart.resumeSuspendedSessions)
+const installRestartContinuity = Effect.fnUntraced(function* (
+  restart: SessionRestart.Interface,
+  automations: Automation.Interface,
+) {
+  yield* Effect.forkScoped(
+    restart.resumeSuspendedSessions.pipe(Effect.andThen(automations.restoreRoutineWatchers)),
+  )
 })

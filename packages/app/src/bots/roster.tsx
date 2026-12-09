@@ -70,6 +70,10 @@ export function BotRoster() {
         entry={entry}
         siblings={source.entries().filter((item) => item.server === entry.server && item.key !== entry.key)}
         onAction={() => source.refresh(entry.server)}
+        onOpenSession={(sessionID) => {
+          dialog.close()
+          void startTransition(() => tabs.select({ type: "session", server: entry.server, sessionId: sessionID }))
+        }}
       />
     ))
   }
@@ -89,6 +93,7 @@ export function BotRoster() {
       id: "bot.new",
       title: language.t("bot.newBot"),
       category: language.t("command.category.bot"),
+      keybind: "mod+n",
       disabled: source.targets().length === 0,
       onSelect: openWizard,
     },

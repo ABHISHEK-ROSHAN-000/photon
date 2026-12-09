@@ -33,6 +33,8 @@ const subagent = {
   // while reports still go to parentSessionID (the caller's pinned session).
   fromBotID: Schema.optionalKey(Bot.ID),
   toBotID: Schema.optionalKey(Bot.ID),
+  /** A bot delegation admitted while its target conversation is busy waits for that execution before starting. */
+  waitForSessionID: Schema.optionalKey(SessionSchema.ID),
 }
 
 const CodeMode = Schema.Struct({ kind: Schema.Literal("codemode"), sessionID: SessionSchema.ID, jobID: Schema.String })

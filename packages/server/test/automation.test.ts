@@ -88,6 +88,22 @@ it.live(
           _tag: "InvalidRequestError",
         })
         expect(await api.experimental.automation.get({ automationID: created.id })).toMatchObject({ id: created.id })
+        const update = (body: unknown) =>
+          handler(
+            new Request(`http://opencode.local/api/experimental/automation/${created.id}`, {
+              method: "PATCH",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(body),
+            }),
+          )
+        const limited = await update({ limits: { maxSteps: 4, maxDurationMs: 60_000 } })
+        expect(limited.status).toBe(200)
+        expect(await limited.json()).toMatchObject({ data: { limits: { maxSteps: 4, maxDurationMs: 60_000 } } })
+        const cleared = await update({ clearLimits: true })
+        expect(cleared.status).toBe(200)
+        expect(await cleared.json()).toMatchObject({ data: { id: created.id } })
+        const combined = await update({ clearLimits: true, limits: { maxSteps: 2 } })
+        expect(combined.status).toBe(400)
         expect(await api.experimental.automation.pause({ automationID: created.id })).toMatchObject({
           status: "paused",
         })

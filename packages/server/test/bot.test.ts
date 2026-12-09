@@ -2,7 +2,8 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { expect } from "bun:test"
 import { OpenCode } from "@opencode/client"
-import { Effect } from "effect"
+import { Bot } from "@opencode/schema/bot"
+import { Effect, Schema } from "effect"
 import { tmpdirScoped } from "../../core/test/fixture/tmpdir"
 import { it } from "../../core/test/lib/effect"
 import { ServerFetch } from "../src/fetch"
@@ -53,9 +54,33 @@ it.live("manages bots through the experimental API", () =>
         _tag: "BotNotFoundError",
       })
 
-      const reset = await api.experimental.bot.reset({ botID: chief.id })
+      const reset = await api.experimental.bot.reset({ botID: chief.id, payload: null })
       expect(reset.sessionID).not.toBe(chief.sessionID)
       expect(reset.id).toBe(chief.id)
+
+      const archive = await handler(
+        new Request(`http://opencode.local/api/session/${reset.sessionID}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ archived: true }),
+        }),
+      )
+      expect(archive.status).toBe(400)
+      const remove = await handler(new Request(`http://opencode.local/api/session/${reset.sessionID}`, { method: "DELETE" }))
+      expect(remove.status).toBe(400)
+
+      const purge = await handler(
+        new Request(`http://opencode.local/api/experimental/bot/${chief.id}/reset`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ purge: true }),
+        }),
+      )
+      expect(purge.status).toBe(200)
+      const purged = Schema.decodeUnknownSync(Schema.Struct({ data: Bot.Info }))(await purge.json()).data
+      expect(purged.sessionID).not.toBe(reset.sessionID)
+      expect(await api.experimental.bot.history({ botID: chief.id })).toMatchObject([{ id: chief.sessionID }])
+      await expect(api.session.get({ sessionID: reset.sessionID })).rejects.toMatchObject({ _tag: "SessionNotFoundError" })
 
       const madePrimary = await api.experimental.bot.setPrimary({ botID: reader.id })
       expect(madePrimary.primary).toBe(true)

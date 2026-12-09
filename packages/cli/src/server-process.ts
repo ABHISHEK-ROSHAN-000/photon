@@ -12,13 +12,14 @@ import { PersistentPty } from "@opencode/schema/persistent-pty"
 import { HttpServer } from "effect/http"
 import { NetAddress } from "effect/net"
 import { Env } from "./env"
-import { PortOwner } from "./services/port-owner"
 import { ServiceConfig } from "./services/service-config"
 import { RetainedImage } from "./services/retained-image"
 import { ServiceRegistration } from "./services/service-registration"
 import { RemoteTunnel } from "./services/remote-tunnel"
 import { WebUi } from "./services/web-ui"
 import { databasePath } from "./database-path"
+import { ModelCatalog } from "./services/model-catalog"
+import { ServerGuard } from "./services/server-guard"
 
 export type Mode = "default" | "service" | "stdio"
 
@@ -66,6 +67,10 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
     )
   return yield* Effect.scoped(
     Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.promise(() => ServerGuard.register(global.state)),
+        (marker) => Effect.promise(marker.release),
+      )
       const foreground = options.mode === "default"
       const registrationFile = options.mode === "service" ? yield* ServiceConfig.registrationFile() : undefined
       const config = options.mode === "service" ? yield* ServiceConfig.read() : {}
@@ -82,6 +87,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       if (options.mode === "service" && process.platform === "win32" && RetainedImage.installed(global.home))
         yield* RetainedImage.retain(global.cache, "service")
       const { start } = yield* Effect.promise(() => import("@opencode/server/process"))
+      const database = yield* Effect.promise(() => databasePath(global.data, global.state))
       const environmentPassword = yield* Env.password
       // Keep the lease credential out of the environment inherited by tools.
       if (options.mode === "stdio") {
@@ -99,76 +105,74 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       const instanceID = randomUUID()
       const transform = yield* WebUi.handler()
       const remote = { urls: [] as ReadonlyArray<string> }
-      const launch = start(
-        {
-          app: {
-            name: process.env.OPENCODE_CLIENT ?? OPENCODE_ARTIFACT,
-            version: OPENCODE_VERSION,
-            channel: OPENCODE_CHANNEL,
-          },
-          hostname,
-          port,
-          cors: options.cors ?? config.cors,
-          password,
-          pty: { handoff },
-          simulation: truthy(process.env.OPENCODE_SIMULATE),
-          database: {
-            path: databasePath(global.data),
-          },
-          models: {
-            url: process.env.OPENCODE_MODELS_URL,
-            file: process.env.OPENCODE_MODELS_PATH,
-            fetch: !truthy(process.env.OPENCODE_DISABLE_MODELS_FETCH),
-          },
-          config: {
-            directory: process.env.OPENCODE_CONFIG_DIR,
-            project: !truthy(
-              process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
-            ),
-            // Config reads .claude only for skills; CLAUDE.md is gated under instructions.
-            claude: !(
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_SKILLS)
-            ),
-            file: process.env.OPENCODE_CONFIG,
-            content: process.env.OPENCODE_CONFIG_CONTENT,
-          },
-          instructions: {
-            claude: !(
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
-              truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_PROMPT)
-            ),
-          },
-          windows: {
-            gitbash: process.env.OPENCODE_GIT_BASH_PATH,
-          },
-          fs: {
-            filewatcher: !truthy(process.env.OPENCODE_FILEWATCHER_DISABLE ?? process.env.OPENCODE_DISABLE_FILEWATCHER),
-            fff:
-              process.env.OPENCODE_DISABLE_FFF === undefined
-                ? process.platform !== "win32"
-                : !truthy(process.env.OPENCODE_DISABLE_FFF),
-          },
-        },
-        registrationFile === undefined
-          ? undefined
-          : {
-              onListen: (address, shutdown) =>
-                Effect.gen(function* () {
-                  if (!config.password) yield* ServiceConfig.password(password)
-                  return yield* ServiceRegistration.register({
-                    address,
-                    password,
-                    id: instanceID,
-                    file: registrationFile,
-                    shutdown,
-                  })
-                }),
+      const launch = (bindPort: number | undefined) =>
+        start(
+          {
+            app: {
+              name: process.env.OPENCODE_CLIENT ?? OPENCODE_ARTIFACT,
+              version: OPENCODE_VERSION,
+              channel: OPENCODE_CHANNEL,
             },
-        transform,
-        () => remote.urls,
-      )
-      const server = yield* launch.pipe(
+            hostname,
+            port: bindPort,
+            cors: options.cors ?? config.cors,
+            password,
+            pty: { handoff },
+            simulation: truthy(process.env.OPENCODE_SIMULATE),
+            database: { path: database },
+            models: ModelCatalog.options(),
+            config: {
+              directory: process.env.OPENCODE_CONFIG_DIR,
+              project: !truthy(
+                process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
+              ),
+              // Config reads .claude only for skills; CLAUDE.md is gated under instructions.
+              claude: !(
+                truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
+                truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_SKILLS)
+              ),
+              file: process.env.OPENCODE_CONFIG,
+              content: process.env.OPENCODE_CONFIG_CONTENT,
+            },
+            instructions: {
+              claude: !(
+                truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
+                truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_PROMPT)
+              ),
+            },
+            windows: {
+              gitbash: process.env.OPENCODE_GIT_BASH_PATH,
+            },
+            fs: {
+              filewatcher: !truthy(
+                process.env.OPENCODE_FILEWATCHER_DISABLE ?? process.env.OPENCODE_DISABLE_FILEWATCHER,
+              ),
+              fff:
+                process.env.OPENCODE_DISABLE_FFF === undefined
+                  ? process.platform !== "win32"
+                  : !truthy(process.env.OPENCODE_DISABLE_FFF),
+            },
+          },
+          registrationFile === undefined
+            ? undefined
+            : {
+                onListen: (address, shutdown) =>
+                  Effect.gen(function* () {
+                    if (NetAddress.isInetAddress(address)) yield* ServiceConfig.listeningPort(address.port)
+                    if (!config.password) yield* ServiceConfig.password(password)
+                    return yield* ServiceRegistration.register({
+                      address,
+                      password,
+                      id: instanceID,
+                      file: registrationFile,
+                      shutdown,
+                    })
+                  }),
+              },
+          transform,
+          () => remote.urls,
+        )
+      const server = yield* launch(port).pipe(
         Effect.catch((error) => {
           if (findIncumbent === undefined || !addressInUse(error)) return Effect.fail(error)
           return Effect.gen(function* () {
@@ -179,17 +183,15 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
               yield* Effect.sleep("100 millis")
               if (Date.now() >= deadline) break
               // Failed binds close their scope; a successful bind may take longer than this window to boot.
-              const server = yield* launch.pipe(Effect.catchIf(addressInUse, () => Effect.void))
+              const server = yield* launch(port).pipe(Effect.catchIf(addressInUse, () => Effect.void))
               if (server !== undefined) return server
             }
-            const owner = port === undefined ? undefined : yield* PortOwner.describe(port, hostname)
-            return yield* Effect.fail(
-              new Error(
-                `Managed service port ${port} on ${hostname} is already in use by ${owner ?? "another process"}. ` +
-                  "Configure another port with `photon service set port <port>` and start the service again.",
-                { cause: error },
-              ),
-            )
+            yield* Effect.logWarning("Managed service port is in use; retrying on an ephemeral port", {
+              port,
+              hostname,
+              cause: error,
+            })
+            return yield* launch(0)
           })
         }),
       )

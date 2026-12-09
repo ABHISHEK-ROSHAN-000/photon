@@ -1,17 +1,35 @@
 import { Bot } from "@opencode/schema/bot"
-import { Effect } from "effect"
+import { Service } from "@opencode/client/effect/service"
+import { Effect, Schema } from "effect"
 import { Commands } from "../../commands"
 import { Runtime } from "../../../framework/runtime"
-import { call, makeClient, print, report } from "./client"
+import { ServerConnection } from "../../../services/server-connection"
+import { call, print, report } from "./client"
 
 const handler = Effect.fn("cli.bots.reset")(function* (
   input: Runtime.Input<typeof Commands.commands.bots.commands.reset>,
 ) {
-  const client = yield* makeClient()
-  const bot = yield* call((signal) =>
-    client.experimental.bot.reset({ botID: Bot.ID.make(input.botID) }, { signal }),
+  const server = yield* ServerConnection.resolve()
+  const baseUrl = new URL(server.endpoint.url)
+  if (!baseUrl.pathname.endsWith("/")) baseUrl.pathname += "/"
+  const url = new URL(`api/experimental/bot/${encodeURIComponent(Bot.ID.make(input.botID))}/reset`, baseUrl)
+  const headers = new Headers(Service.headers(server.endpoint))
+  headers.set("content-type", "application/json")
+  const response = yield* call((signal) =>
+    fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ purge: input.purge || undefined }),
+      signal,
+    }),
   )
-  print(`${bot.id}\t${bot.sessionID}`)
+  if (!response.ok) {
+    const message = yield* Effect.promise(() => response.text())
+    return yield* Effect.fail(new Error(message || `Bot reset failed: HTTP ${response.status}`))
+  }
+  const body: unknown = yield* Effect.promise(() => response.json())
+  const result = yield* Schema.decodeUnknownEffect(Schema.Struct({ data: Bot.Info }))(body)
+  print(`${result.data.id}\t${result.data.sessionID}`)
 })
 
 export default Runtime.handler(Commands.commands.bots.commands.reset, (input) =>

@@ -32,11 +32,10 @@ export function DialogCommandPalette() {
   const file = palette.file
 
   const items = (q: string) => {
-    if (!q) return [...palette.preferredCommandEntries(), ...palette.recentFileEntries(), ...palette.sessions.items("")]
+    if (!q) return [...palette.preferredCommandEntries(), ...palette.recentFileEntries()]
 
     return [
       ...palette.commandEntries().filter((entry) => matchesCommandPaletteEntry(entry, q)),
-      ...palette.sessions.items(q),
       ...palette.settings.items(q),
     ]
   }
@@ -55,9 +54,13 @@ export function DialogCommandPalette() {
 
   return (
     <CommandPaletteView
-      placeholder={palette.language.t(file ? "palette.search.placeholder" : "palette.search.placeholder.home")}
+      placeholder={
+        palette.language.t(
+          file ? "palette.search.placeholder.filesAndCommands" : "palette.search.placeholder.commands",
+        )
+      }
       items={items}
-      sources={[...palette.sessions.sources, ...fileSources]}
+      sources={fileSources}
       highlight={palette.highlight}
       select={palette.select}
       close={palette.close}

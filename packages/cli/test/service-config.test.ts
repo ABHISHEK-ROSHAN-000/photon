@@ -22,9 +22,26 @@ it.live("missing service.json returns an empty config and initializes cleanly on
       const created = yield* ServiceConfig.password()
       yield* ServiceConfig.set("port", "4321")
       expect(yield* ServiceConfig.read()).toEqual({ password: created, port: 4321 })
+      yield* ServiceConfig.listeningPort(4322)
+      expect(yield* ServiceConfig.read()).toEqual({ password: created, port: 4322 })
     }).pipe(Effect.provideService(Global.Service, Global.make({ config, state })))
   }).pipe(Effect.provide(NodeServices.layer)),
 )
+
+test("service process environment preserves the active PHOTON_HOME", () => {
+  const previous = process.env.PHOTON_HOME
+  process.env.PHOTON_HOME = "C:\\Photon Home"
+  try {
+    expect(ServiceConfig.processEnv(undefined)).toEqual({ PHOTON_HOME: "C:\\Photon Home" })
+    expect(ServiceConfig.processEnv({ PHOTON_HOME: "old-root", XDG_STATE_HOME: "ignored", OTHER: "kept" })).toEqual({
+      OTHER: "kept",
+      PHOTON_HOME: "C:\\Photon Home",
+    })
+  } finally {
+    if (previous === undefined) delete process.env.PHOTON_HOME
+    else process.env.PHOTON_HOME = previous
+  }
+})
 
 it.live("corrupt or unreadable service.json fails cleanly and is never overwritten", () =>
   Effect.gen(function* () {

@@ -3,6 +3,7 @@ export * as Bot from "./bot.js"
 import { asc, desc, eq } from "drizzle-orm"
 import { Clock, Context, DateTime, Duration, Effect, Layer, Schedule, Schema } from "effect"
 import { Bot } from "@opencode/schema/bot"
+import type { SessionID } from "@opencode/schema/session-id"
 import { Agent } from "./agent.js"
 import { Bus } from "./bus.js"
 import { Database } from "./database/database.js"
@@ -37,6 +38,9 @@ export type CreateInput = Bot.CreateInput
 export const UpdateInput = Bot.UpdateInput
 export type UpdateInput = Bot.UpdateInput
 
+export const ResetInput = Bot.ResetInput
+export type ResetInput = Bot.ResetInput
+
 export const PromptInput = Bot.PromptInput
 export type PromptInput = Bot.PromptInput
 
@@ -47,7 +51,7 @@ export const Delegation = Bot.Delegation
 export type Delegation = Bot.Delegation
 
 export type RecordDelegationInput = {
-  readonly id: import("@opencode/schema/session-id").SessionID
+  readonly id: SessionID
   readonly fromBotID: ID
   readonly toBotID: ID
   readonly description: string
@@ -114,8 +118,10 @@ export interface Interface {
   ) => Effect.Effect<import("@opencode/schema/session-inbox").SessionInbox.Info, NotFoundError | InvalidError>
   /** Interrupts work running in the bot's pinned conversation. */
   readonly interrupt: (id: ID) => Effect.Effect<boolean, NotFoundError>
-  /** Archives the pinned conversation, starts a fresh one, and updates the bot's pointer. */
-  readonly reset: (id: ID) => Effect.Effect<Info, NotFoundError | InvalidError>
+  /** Interrupts and settles the pinned conversation, then archives or deletes it before repointing. */
+  readonly reset: (id: ID, input?: Bot.ResetInput) => Effect.Effect<Info, NotFoundError | InvalidError>
+  /** Whether a Session is the current pinned conversation of any Bot. */
+  readonly isPinnedSession: (sessionID: SessionID) => Effect.Effect<boolean>
   /** Makes one bot the primary bot, clearing the flag everywhere else. */
   readonly setPrimary: (id: ID) => Effect.Effect<Info, NotFoundError>
   /** Unpromoted inbox items waiting in the bot's pinned conversation. */
@@ -191,6 +197,15 @@ const layer = Layer.effect(
 
     const find = (id: ID) =>
       db.select().from(BotTable).where(eq(BotTable.id, id)).get().pipe(Effect.orDie)
+
+    const isPinnedSession = Effect.fnUntraced(function* (sessionID: SessionID) {
+      return !!(yield* db
+        .select({ id: BotTable.id })
+        .from(BotTable)
+        .where(eq(BotTable.session_id, sessionID))
+        .get()
+        .pipe(Effect.orDie))
+    })
 
     const requireBot = Effect.fnUntraced(function* (id: ID) {
       const row = yield* find(id)
@@ -294,9 +309,14 @@ const layer = Layer.effect(
       yield* db
         .transaction((tx) =>
           Effect.gen(function* () {
-            const first = yield* tx.select({ id: BotTable.id }).from(BotTable).get()
-            const primary = input.primary ?? first === undefined
-            if (primary) yield* tx.update(BotTable).set({ primary: false }).run()
+            const existing = yield* tx.select({ id: BotTable.id, primary: BotTable.primary }).from(BotTable).all()
+            const primaryID =
+              input.primary === true || !existing.some((bot) => bot.primary)
+                ? id
+                : (existing.find((bot) => bot.primary)?.id ?? id)
+            yield* tx.update(BotTable).set({ primary: false }).run()
+            if (primaryID !== id)
+              yield* tx.update(BotTable).set({ primary: true }).where(eq(BotTable.id, primaryID)).run()
             yield* tx
               .insert(BotTable)
               .values({
@@ -310,7 +330,7 @@ const layer = Layer.effect(
                 tools: [...fields.tools],
                 permissions: fields.permissions,
                 workspace,
-                primary,
+                primary: primaryID === id,
                 session_id: session.id,
                 archived_sessions: [],
                 delegation_depth: input.delegationDepth ?? 1,
@@ -330,8 +350,9 @@ const layer = Layer.effect(
       const row = yield* requireBot(id)
       const fields: BotFields = {
         name: input.name ?? row.name,
-        description: input.description ?? row.description ?? undefined,
-        persona: input.persona ?? row.persona ?? undefined,
+        description:
+          input.description === undefined ? (row.description ?? undefined) : input.description || undefined,
+        persona: input.persona === undefined ? (row.persona ?? undefined) : input.persona || undefined,
         model: input.model ?? row.model ?? undefined,
         toolPreset: input.toolPreset ?? row.tool_preset,
         tools: input.tools ?? row.tools,
@@ -385,8 +406,12 @@ const layer = Layer.effect(
       yield* db
         .transaction((tx) =>
           Effect.gen(function* () {
-            if (replacementID !== undefined)
-              yield* tx.update(BotTable).set({ primary: true }).where(eq(BotTable.id, replacementID)).run()
+            const remaining = (yield* tx.select({ id: BotTable.id, primary: BotTable.primary }).from(BotTable).all())
+              .filter((bot) => bot.id !== id)
+            const primaryID = replacementID ?? remaining.find((bot) => bot.primary)?.id ?? remaining[0]?.id
+            yield* tx.update(BotTable).set({ primary: false }).run()
+            if (primaryID !== undefined)
+              yield* tx.update(BotTable).set({ primary: true }).where(eq(BotTable.id, primaryID)).run()
             yield* tx.delete(BotTable).where(eq(BotTable.id, id)).run()
           }),
         )
@@ -432,11 +457,15 @@ const layer = Layer.effect(
       return yield* sessions.interrupt(row.session_id)
     })
 
-    const reset = Effect.fn("Bot.reset")(function* (id: ID) {
+    const reset = Effect.fn("Bot.reset")(function* (id: ID, input: Bot.ResetInput = {}) {
       const row = yield* requireBot(id)
-      yield* sessions
-        .archive(row.session_id)
-        .pipe(Effect.catchTag("Session.NotFoundError", () => Effect.void))
+      if (input.purge) {
+        yield* sessions.remove(row.session_id).pipe(Effect.catchTag("Session.NotFoundError", () => Effect.void))
+      } else {
+        yield* sessions.interrupt(row.session_id)
+        yield* sessions.wait(row.session_id).pipe(Effect.catchTag("Session.NotFoundError", () => Effect.void))
+        yield* sessions.archive(row.session_id).pipe(Effect.catchTag("Session.NotFoundError", () => Effect.void))
+      }
       const fields: BotFields = {
         name: row.name,
         ...(row.description === null ? {} : { description: row.description }),
@@ -453,7 +482,7 @@ const layer = Layer.effect(
         .update(BotTable)
         .set({
           session_id: session.id,
-          archived_sessions: [...row.archived_sessions, row.session_id],
+          archived_sessions: input.purge ? row.archived_sessions : [...row.archived_sessions, row.session_id],
           time_updated: now,
         })
         .where(eq(BotTable.id, id))
@@ -682,6 +711,7 @@ const layer = Layer.effect(
       prompt,
       interrupt,
       reset,
+      isPinnedSession,
       setPrimary,
       pending,
       log,

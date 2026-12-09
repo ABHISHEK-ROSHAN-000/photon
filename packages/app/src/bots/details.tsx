@@ -39,7 +39,13 @@ const READER_TOOLS = [
   "drive_read",
 ]
 
-export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAction: () => void; initialTab?: Tab }) {
+export function BotDetails(props: {
+  entry: BotEntry
+  siblings: BotEntry[]
+  onAction: () => void
+  onOpenSession: (sessionID: string) => void
+  initialTab?: Tab
+}) {
   const language = useLanguage()
   const dialog = useDialog()
   const bot = () => props.entry.bot
@@ -249,9 +255,11 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
     setState("error", false)
 
     try {
-      await action()
+      const result = await action()
       setState("confirm", undefined)
       props.onAction()
+
+      return result
     } catch {
       setState("error", true)
     } finally {
@@ -259,13 +267,18 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
     }
   }
 
+  const reset = () =>
+    void run(() => api().reset({ botID: bot().id, payload: null })).then((value) => {
+      if (value) props.onOpenSession(value.sessionID)
+    })
+
   const save = () =>
     void run(() =>
       api().update({
         botID: bot().id,
         name: state.name.trim() || bot().name,
-        description: state.description.trim() || undefined,
-        persona: state.persona.trim() || undefined,
+        description: state.description.trim(),
+        persona: state.persona.trim(),
       }),
     )
 
@@ -417,7 +430,7 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
                     size="small"
                     variant="neutral"
                     disabled={state.busy}
-                    onClick={() => void run(() => api().reset({ botID: bot().id }))}
+                    onClick={reset}
                   >
                     {language.t("bot.action.reset")}
                   </Button>
@@ -770,15 +783,42 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
                             fallback={<span class="text-[12px] text-v2-text-text-muted">{language.t("bot.routines.empty")}</span>}
                           >
                             <For each={routineRuns() ?? []}>
-                              {(run) => (
-                                <div class="flex items-baseline justify-between gap-3 text-[12px] leading-[var(--line-height-compact)]">
-                                  <span class="text-v2-text-text-base">
-                                    #{run.runNumber} {run.outcome}
-                                    {run.output ? ` — ${run.output}` : ""}
-                                  </span>
-                                  <span class="shrink-0 text-v2-text-text-muted">{relativeTime(run.startedAt, language)}</span>
-                                </div>
-                              )}
+                              {(run) => {
+                                const content = () => (
+                                  <>
+                                    <span class="flex min-w-0 items-baseline gap-2 text-v2-text-text-base">
+                                      <span class="min-w-0 truncate">
+                                        #{run.runNumber} {run.outcome}
+                                        {run.output ? ` — ${run.output}` : ""}
+                                      </span>
+                                    </span>
+                                    <span class="shrink-0 text-v2-text-text-muted">
+                                      {relativeTime(run.startedAt, language)}
+                                    </span>
+                                  </>
+                                )
+
+                                return (
+                                  <Show
+                                    when={run.sessionID}
+                                    fallback={
+                                      <div class="flex items-baseline justify-between gap-3 text-[12px] leading-[var(--line-height-compact)]">
+                                        {content()}
+                                      </div>
+                                    }
+                                  >
+                                    {(sessionID) => (
+                                      <button
+                                        type="button"
+                                        class="flex w-full cursor-pointer items-baseline justify-between gap-3 rounded-[4px] text-start text-[12px] leading-[var(--line-height-compact)] hover:bg-v2-background-bg-layer-02 focus-visible:-outline-offset-2"
+                                        onClick={() => props.onOpenSession(sessionID())}
+                                      >
+                                        {content()}
+                                      </button>
+                                    )}
+                                  </Show>
+                                )
+                              }}
                             </For>
                           </Show>
                         </div>
@@ -1016,6 +1056,14 @@ export function BotDetails(props: { entry: BotEntry; siblings: BotEntry[]; onAct
                     </summary>
                     <div class="mt-2 flex flex-col gap-2">
                       <p class="whitespace-pre-wrap text-[13px] leading-[var(--line-height-base)] text-v2-text-text-base">{delegation.prompt}</p>
+                      <Button
+                        size="small"
+                        variant="ghost"
+                        class="self-start"
+                        onClick={() => props.onOpenSession(delegation.id)}
+                      >
+                        {language.t("bot.action.open")}
+                      </Button>
                       <Show when={delegation.output}>
                         <p class="whitespace-pre-wrap rounded-[8px] bg-v2-background-bg-base px-3 py-2 text-[13px] leading-[var(--line-height-base)] text-v2-text-text-base">
                           {delegation.output}

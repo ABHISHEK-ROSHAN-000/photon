@@ -295,6 +295,8 @@ export const UpdateInput = Schema.Struct({
   report: Report.pipe(optional),
   /** Null clears the repeat cap (unbounded). */
   repeat: Schema.NullOr(NonNegativeInt).pipe(optional),
+  /** True clears both routine limits. It cannot be combined with `limits`. */
+  clearLimits: Schema.Boolean.pipe(optional),
   limits: Limits.pipe(optional),
 }).annotate({ identifier: "Automation.UpdateInput" })
 export interface UpdateInput extends Schema.Schema.Type<typeof UpdateInput> {}

@@ -341,13 +341,13 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const archivable = () => {
     const info = actions.session.data.info()
 
-    return !!info && !info.parentID && info.time.archived === undefined
+    return !!info && !info.parentID && info.metadata?.botID === undefined && info.time.archived === undefined
   }
 
   const unarchivable = () => {
     const info = actions.session.data.info()
 
-    return !!info && !info.parentID && info.time.archived !== undefined
+    return !!info && !info.parentID && info.metadata?.botID === undefined && info.time.archived !== undefined
   }
 
   const invalidateSessionLists = () => {
@@ -544,12 +544,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const blocking = createMemo(actions.background.blocking)
 
   const sessionCmds = () => [
-    sessionCommand({
-      id: "session.new",
-      title: language.t("command.session.new"),
-      slash: "new",
-      onSelect: (source) => command.trigger("tab.new", source),
-    }),
     sessionCommand({
       id: "session.undo",
       title: language.t("command.session.undo"),

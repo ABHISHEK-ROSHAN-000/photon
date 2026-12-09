@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { sessionHref } from "../utils/app"
-import { openPaletteWorkspace, paletteSession } from "../utils/command-palette"
+import { openPaletteWorkspace } from "../utils/command-palette"
 import { expectSessionTitle } from "../utils/waits"
 import { mockWorkspace, openSettings } from "../utils/workspace"
 
@@ -29,18 +29,18 @@ const surfaces = [
   {
     name: "a search list",
     async open(page: Page) {
-      await openPaletteWorkspace(page, true, [
-        { ...paletteSession, time: { ...paletteSession.time } },
-        ...Array.from({ length: 23 }, (_, index) => ({
-          ...paletteSession,
-          id: `ses_menu_scrollbar_${index}`,
-          title: `Overflowing result ${index}`,
-          time: { created: 1700000000000 - index - 1, updated: 1700000000000 - index - 1 },
-        })),
-      ])
-      await page.getByRole("banner").getByRole("button", { name: "Search sessions", exact: true }).click()
+      await openPaletteWorkspace(page)
+      await page.route(/\/api\/fs\/find\?/, (route) =>
+        route.fulfill({
+          json: {
+            data: Array.from({ length: 23 }, (_, index) => ({ path: `Overflowing result ${index}.txt`, type: "file" })),
+          },
+        }),
+      )
+      await page.keyboard.press("ControlOrMeta+Shift+P")
       const dialog = page.getByRole("dialog")
-      await dialog.getByRole("combobox").fill("Overflowing")
+      const input = dialog.getByRole("combobox")
+      await input.fill("Overflowing")
       await expect(dialog.getByRole("option")).toHaveCount(23)
 
       return {

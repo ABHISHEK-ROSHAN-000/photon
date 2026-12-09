@@ -85,3 +85,38 @@ test("only message and inbox reads ask for media refs, so other cross-origin req
   expect(requests[1].headers.get("x-trace")).toBe("1")
   expect(requests[3].headers.get("x-trace")).toBe("1")
 })
+
+test("connector redirect submission preserves the server prefix, credentials, and payload", async () => {
+  const requests: Array<{ url: string; method: string | undefined; headers: Headers; body: unknown }> = []
+
+  const api = createApiForServer({
+    server: { url: "https://server.example/opencode", password: "secret" },
+    // SAFETY: the SDK calls fetch with a URL and init; the stub records that request and returns the endpoint contract.
+    fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+      requests.push({
+        url: new URL(input instanceof Request ? input.url : input).href,
+        method: init?.method,
+        headers: new Headers(init?.headers),
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      })
+
+      return Response.json({ data: { authUrl: "https://accounts.google.com/authorize" } })
+    }) as typeof fetch,
+  })
+
+  await expect(
+    api.experimental.connector.connectRedirect({
+      provider: "google",
+      redirectURL: "http://127.0.0.1:1234/callback?code=abc&state=xyz",
+    }),
+  ).resolves.toEqual({ authUrl: "https://accounts.google.com/authorize" })
+
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toMatchObject({
+    url: "https://server.example/opencode/api/experimental/connector/google/connect",
+    method: "POST",
+    body: { redirectURL: "http://127.0.0.1:1234/callback?code=abc&state=xyz" },
+  })
+  expect(requests[0]?.headers.get("authorization")).toBe(`Basic ${btoa("photon:secret")}`)
+  expect(requests[0]?.headers.get("content-type")).toBe("application/json")
+})

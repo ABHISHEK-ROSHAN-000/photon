@@ -68,9 +68,12 @@ export const BotEndpoints = [
   }).annotateMerge(annotations("interrupt", "Interrupt bot", "Interrupt work running in the bot's conversation.")),
   HttpApiEndpoint.post("bot.reset", "/api/experimental/bot/:botID/reset", {
     params,
+    payload: Schema.optional(Bot.ResetInput),
     success: Schema.Struct({ data: Bot.Info }),
-    error: errors,
-  }).annotateMerge(annotations("reset", "Reset bot", "Archive the pinned conversation and start a fresh one.")),
+    error: [...errors, InvalidRequestError],
+  }).annotateMerge(
+    annotations("reset", "Reset bot", "Stop the pinned conversation and archive it, or delete it when purge is true."),
+  ),
   HttpApiEndpoint.post("bot.setPrimary", "/api/experimental/bot/:botID/set-primary", {
     params,
     success: Schema.Struct({ data: Bot.Info }),

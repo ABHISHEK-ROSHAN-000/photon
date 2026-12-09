@@ -1,5 +1,6 @@
 import { Instance } from "@opencode/core/instance/service"
 import { Session } from "@opencode/core/session"
+import { Bot } from "@opencode/core/bot"
 import { SessionStats } from "@opencode/core/session/stats"
 import { SessionTitle } from "@opencode/core/session/title"
 import { SessionTransfer } from "@opencode/core/session/transfer"
@@ -37,6 +38,7 @@ function missingForm(id: Form.ID) {
 export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handlers) =>
   Effect.gen(function* () {
     const session = yield* Session.Service
+    const bots = yield* Bot.Service
     const transfer = yield* SessionTransfer.Service
     const instructions = yield* InstructionEntry.Service
     const instances = yield* Instance.Service
@@ -199,6 +201,11 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       .handle(
         "session.remove",
         Effect.fnUntraced(function* (ctx) {
+          if (yield* bots.isPinnedSession(ctx.params.sessionID))
+            return yield* new InvalidRequestError({
+              message: "Reset the Bot to delete its pinned conversation",
+              kind: "bot_session",
+            })
           yield* session.remove(ctx.params.sessionID).pipe(Effect.catchTag("Session.NotFoundError", missingSession))
           return HttpApiSchema.NoContent.make()
         }),
@@ -249,6 +256,11 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         "session.update",
         Effect.fnUntraced(function* (ctx) {
           const info = yield* requireSession(ctx.params.sessionID)
+          if (ctx.payload.archived !== undefined && (yield* bots.isPinnedSession(ctx.params.sessionID)))
+            return yield* new InvalidRequestError({
+              message: "Reset the Bot to archive or restore its pinned conversation",
+              kind: "bot_session",
+            })
           if (ctx.payload.title !== undefined) {
             if (ctx.payload.title) {
               yield* session

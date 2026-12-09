@@ -1869,6 +1869,7 @@ export function make(options: ClientOptions) {
                 whenBusy: input["whenBusy"],
                 report: input["report"],
                 repeat: input["repeat"],
+                clearLimits: input["clearLimits"],
                 limits: input["limits"],
               },
               successStatus: 200,
@@ -2022,6 +2023,7 @@ export function make(options: ClientOptions) {
             {
               method: "POST",
               path: `/api/experimental/bot/${encodeURIComponent(input.botID)}/reset`,
+              body: input["payload"],
               successStatus: 200,
               declaredStatuses: [400, 401, 404],
               empty: false,
@@ -2179,6 +2181,7 @@ export function make(options: ClientOptions) {
                 clientJson: input["clientJson"],
                 clientID: input["clientID"],
                 clientSecret: input["clientSecret"],
+                redirectURL: input["redirectURL"],
               },
               successStatus: 200,
               declaredStatuses: [400, 401],

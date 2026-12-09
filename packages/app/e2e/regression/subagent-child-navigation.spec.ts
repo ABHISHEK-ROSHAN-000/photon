@@ -164,16 +164,13 @@ test("navigates from a running subagent card without a background control", asyn
   await expect(hint).toHaveCount(0)
 })
 
-test("opens a directly linked nested subagent in its root session tab", async ({ page }) => {
+test("opens a directly linked nested subagent with its ancestor path", async ({ page }) => {
   await setup(page, undefined, 1)
   await page.goto(sessionHref(grandchildID), { waitUntil: "domcontentloaded" })
 
+  await expect(page.locator("[data-timeline-virtual-content]")).toBeAttached()
   await expect(page.locator('[data-slot="session-title-parent"]')).toHaveText(childTitle)
   await expect(page.locator('[data-slot="session-title-child"]')).toHaveText(grandchildTitle)
-  const tabs = page.locator('[data-slot="titlebar-tabs"] [data-titlebar-tab-slot]')
-  await expect(tabs.locator(`a[href="${sessionHref(grandchildID)}"]`)).toHaveCount(1)
-  await expect(tabs).toHaveCount(1)
-  await expect(tabs.locator('[data-slot="tab-title"]')).toHaveText(parentTitle)
 })
 
 test("shows the full ancestor path and navigates to an earlier subagent", async ({ page }) => {
@@ -193,7 +190,6 @@ test("shows the full ancestor path and navigates to an earlier subagent", async 
   await header.getByRole("button", { name: childTitle, exact: true }).click()
   await expect(page).toHaveURL(sessionHref(childID))
   await expect(page.locator("[data-session-title]").getByRole("heading", { name: childTitle })).toBeVisible()
-  await expect(page.locator('[data-slot="titlebar-tabs"] [data-titlebar-tab-slot]')).toHaveCount(1)
 })
 
 test("keeps the active nested session visible in a narrow desktop header", async ({ page }) => {
@@ -224,7 +220,7 @@ test("keeps the active nested session visible in a narrow desktop header", async
 })
 
 test("restores the project name after closing review in a nested session", async ({ page }) => {
-  await page.setViewportSize({ width: 890, height: 900 })
+  await page.setViewportSize({ width: 1200, height: 900 })
   await mockWorkspace(page, {
     name: "Project with a moderately long display name",
     directory,
@@ -301,7 +297,7 @@ test("keeps the parent visible while the child session resolves", async ({ page 
   await expectSessionTitle(page, taskDescription)
 })
 
-test("keeps the parent tab selected while a loaded child session resolves", async ({ page }) => {
+test("opens a previously loaded child session from its parent", async ({ page }) => {
   await setup(page)
   await openChildFromParent(page)
   await expectSessionTitle(page, taskDescription)
@@ -311,7 +307,7 @@ test("keeps the parent tab selected while a loaded child session resolves", asyn
   const requested = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   await page.route(
-    (url) => url.pathname === `/api/session/${childID}` && url.port === serverPort,
+    new RegExp(`^${SERVER}/api/session/${childID}(?:\\?.*)?$`),
     async (route) => {
       requested.resolve()
       await release.promise
@@ -319,25 +315,12 @@ test("keeps the parent tab selected while a loaded child session resolves", asyn
     },
   )
 
-  const parentTab = page.locator("[data-titlebar-tab-slot]", {
-    has: page.locator('[data-slot="tab-title"]', { hasText: parentTitle }),
-  })
-
   await page.locator(`a[href="${sessionHref(childID)}"]`).click()
   await Promise.all([requested.promise, expect(page).toHaveURL(sessionHref(childID))])
   await Promise.all([
-    expect(parentTab).toHaveAttribute("data-active", "true"),
     expect(page.locator('[data-slot="session-title-parent"]')).toHaveText(parentTitle),
   ]).finally(() => release.resolve())
   await expectSessionTitle(page, taskDescription)
-
-  const home = page.getByRole("button", { name: "Home" })
-  await home.click()
-  await expect(page).toHaveURL("/")
-  const childTab = page.locator(`[data-slot="titlebar-tabs"] a[href="${sessionHref(childID)}"]`)
-  await expect(childTab).toHaveCount(1)
-  await childTab.click()
-  await Promise.all([expect(page).toHaveURL(sessionHref(childID)), expectSessionTitle(page, taskDescription)])
 })
 
 test("shows the not found fallback when the viewed session is deleted", async ({ page }) => {
@@ -367,17 +350,11 @@ test.describe("session ID links", () => {
   test("opens a verified session from agent prose or inline code with the keyboard", async ({ page }) => {
     await setupTimeline(page, {
       sessions: [session(), session({ id: target, title: "Linked session" })],
-      tabs: [sessionID, target],
       messages: [
         userMessage(),
         assistantMessage([textPart("prt_session_links", `Visit ${target}.\n\nOr \`${target}\` to see the result.`)]),
       ],
     })
-    // Visit the target so it is known to the shared session cache before checking its references.
-    await page.locator(`[data-titlebar-tab-link][href$="/session/${target}"]`).click()
-    await expectSessionTitle(page, "Linked session")
-    await page.locator(`[data-titlebar-tab-link][href$="/session/${sessionID}"]`).click()
-    await expectSessionTitle(page, "Timeline visual stability")
     const markdown = page.locator('[data-component="markdown"]').filter({ hasText: "Visit" })
     await expect(markdown).toHaveAttribute("data-markdown-ready", "")
     await expect(markdown.getByRole("button", { name: "@Linked session", exact: true })).toHaveCount(2)
@@ -387,7 +364,7 @@ test.describe("session ID links", () => {
       .getByRole("button", { name: "@Linked session", exact: true })
       .press("Enter")
     await expectPath(page, sessionHref(target))
-    await expect(page.locator(`[data-titlebar-tab-link][href$="/session/${target}"]`)).toContainText("Linked session")
+    await expectSessionTitle(page, "Linked session")
   })
 
   test("titles a session this window never loaded and copies its ID from the context menu", async ({

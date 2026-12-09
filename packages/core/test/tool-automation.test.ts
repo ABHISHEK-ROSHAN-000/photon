@@ -98,6 +98,7 @@ const memory = () => {
     remove: (id) => find(id).pipe(Effect.map(() => void rows.delete(id))),
     enabled: () => Effect.sync(() => config.enabled),
     tick: Effect.void,
+    restoreRoutineWatchers: Effect.void,
     run: Effect.never,
   })
   return { rows, config, service }

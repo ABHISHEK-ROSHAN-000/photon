@@ -5404,6 +5404,7 @@ export type ExperimentalAutomationUpdateInput = {
   readonly whenBusy?: ("skip" | "deliver") | undefined
   readonly report?: ("message" | "silent") | undefined
   readonly repeat?: number | null | undefined
+  readonly clearLimits?: boolean | undefined
   readonly limits?: { readonly maxSteps?: number; readonly maxDurationMs?: number } | undefined
 }
 
@@ -5482,7 +5483,10 @@ export type ExperimentalBotInterruptInput = { readonly botID: string }
 
 export type ExperimentalBotInterruptOutput = { data: { interrupted: boolean } }["data"]
 
-export type ExperimentalBotResetInput = { readonly botID: string }
+export type ExperimentalBotResetInput = {
+  readonly botID: string
+  readonly payload: { readonly purge?: boolean } | null
+}
 
 export type ExperimentalBotResetOutput = { data: BotInfo }["data"]
 
@@ -5554,6 +5558,7 @@ export type ExperimentalConnectorConnectInput = {
   readonly clientJson?: string | undefined
   readonly clientID?: string | undefined
   readonly clientSecret?: string | undefined
+  readonly redirectURL?: string | undefined
 }
 
 export type ExperimentalConnectorConnectOutput = { data: ConnectorBeginResult }["data"]

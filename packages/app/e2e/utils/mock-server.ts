@@ -978,6 +978,8 @@ function mockHandlers(
           Effect.sync(() => ({ location: location(config, requestDirectory(config, ctx.request)), data: {} })),
         // No scenario runs background jobs (Code Mode scripts or subagent work), so none is running.
         jobList: () => Effect.succeed({ data: [] }),
+        // Most scenarios exercise sessions independently of Photon bots, so their roster starts empty.
+        botList: () => Effect.succeed({ data: [] }),
         automationList: (ctx) =>
           Effect.sync(() => {
             const list = config.automations ?? []

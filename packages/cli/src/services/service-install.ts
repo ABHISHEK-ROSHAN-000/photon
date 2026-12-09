@@ -13,6 +13,12 @@ export function windowsTaskCreate(command: readonly string[]): string[] {
   return ["/Create", "/SC", "ONLOGON", "/TN", WINDOWS_TASK, "/TR", target, "/F"]
 }
 
+/** Batch launcher for the Scheduled Task and Startup shortcut when the product root is overridden. */
+export function windowsServiceScript(command: readonly string[], home: string): string {
+  const target = command.map(quote).join(" ")
+  return [`@echo off`, `set "PHOTON_HOME=${home.replaceAll("%", "%%")}"`, target, ""].join("\r\n")
+}
+
 export function windowsTaskDelete(): string[] {
   return ["/Delete", "/TN", WINDOWS_TASK, "/F"]
 }
@@ -20,7 +26,7 @@ export function windowsTaskDelete(): string[] {
 /** PowerShell that drops a Startup-folder shortcut as fallback when the task cannot be created. */
 export function windowsStartupShortcutScript(command: readonly string[]): string {
   const target = command[0] ?? ""
-  const args = command.slice(1).join(" ")
+  const args = command.slice(1).map(quote).join(" ")
   const quotedArgs = args.replaceAll("'", "''")
   const quotedTarget = target.replaceAll("'", "''")
 
@@ -39,8 +45,9 @@ export function windowsStartupShortcutPath(startupDir: string): string {
   return path.join(startupDir, "Photon.lnk")
 }
 
-export function systemdUnit(command: readonly string[]): string {
+export function systemdUnit(command: readonly string[], env: Record<string, string> = {}): string {
   const exec = command.map((part) => (/\s/.test(part) ? `"${part.replaceAll('"', '\\"')}"` : part)).join(" ")
+  const environment = Object.entries(env).map(([key, value]) => `Environment=${systemdValue(`${key}=${value}`)}`)
 
   return [
     "[Unit]",
@@ -49,6 +56,7 @@ export function systemdUnit(command: readonly string[]): string {
     "",
     "[Service]",
     `ExecStart=${exec}`,
+    ...environment,
     "Restart=on-failure",
     "RestartSec=5",
     "",
@@ -62,9 +70,13 @@ export function systemdUnitPath(home: string): string {
   return path.join(home, ".config", "systemd", "user", SYSTEMD_UNIT)
 }
 
-export function launchdPlist(command: readonly string[], home: string): string {
+export function launchdPlist(command: readonly string[], home: string, env: Record<string, string> = {}): string {
   const args = command.map((part) => `    <string>${xml(part)}</string>`).join("\n")
-  const log = path.join(home, ".photon", "data", "log")
+  const environment = Object.entries(env).flatMap(([key, value]) => [
+    `    <key>${xml(key)}</key>`,
+    `    <string>${xml(value)}</string>`,
+  ])
+  const log = path.join(env.PHOTON_HOME ?? path.join(home, ".photon"), "data", "log")
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -77,6 +89,7 @@ export function launchdPlist(command: readonly string[], home: string): string {
     "  <array>",
     args,
     "  </array>",
+    ...(environment.length === 0 ? [] : ["  <key>EnvironmentVariables</key>", "  <dict>", ...environment, "  </dict>"]),
     "  <key>RunAtLoad</key>",
     "  <true/>",
     "  <key>KeepAlive</key>",
@@ -96,11 +109,11 @@ export function launchdPlistPath(home: string): string {
 }
 
 function xml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+}
+
+function systemdValue(value: string) {
+  return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%")}"`
 }
 
 export * as ServiceInstall from "./service-install"

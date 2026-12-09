@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm"
 import { Agent } from "@opencode/core/agent"
 import { App } from "@opencode/core/app"
 import { Automation } from "@opencode/core/automation"
-import { AutomationTable } from "@opencode/core/automation/sql"
+import { AutomationRunTable, AutomationTable } from "@opencode/core/automation/sql"
 import { Bot } from "@opencode/schema/bot"
 import { BotTable } from "@opencode/core/bot/sql"
 import { runSessionID } from "@opencode/schema/automation"
@@ -49,6 +49,7 @@ import { Config } from "@opencode/core/config"
 import { Workspace } from "@opencode/core/workspace"
 import { Document, Info } from "@opencode/schema/config"
 import { testEffect } from "./lib/effect"
+import { drain } from "./lib/clock"
 import { CodeModeSnapshotFile } from "@opencode/core/codemode/snapshot-file"
 import { CodeModeSnapshots } from "@opencode/core/codemode/snapshots"
 import { imagePassthrough } from "./lib/image"
@@ -2272,18 +2273,108 @@ describe("Bot routines", () => {
       yield* Effect.repeat(Effect.yieldNow, { times: 20 })
 
       const child = yield* sessions.get(runSessionID(automation.id, 1))
+      const { db } = yield* Database.Service
       expect(child.parentID).toBe(botSessionID)
       expect(child.agent).toBe(Agent.ID.make("bot"))
       expect(child.metadata?.botID).toBe(botID)
 
       const rows = yield* pending
       expect(rows.map((row) => row.sessionID)).toContain(child.id)
-      expect(rows.map((row) => row.sessionID)).toContain(botSessionID)
+      expect(rows.map((row) => row.sessionID)).not.toContain(botSessionID)
 
       const runs = yield* automations.runs(automation.id)
       expect(runs).toHaveLength(1)
       expect(runs[0]).toMatchObject({ runNumber: 1, outcome: "fired", sessionID: child.id })
+      expect(runs[0]?.finishedAt).toBeUndefined()
       expect(yield* automations.get(automation.id)).toMatchObject({ runCount: 1 })
+
+      yield* db
+        .delete(SessionInboxTable)
+        .where(eq(SessionInboxTable.id, SessionMessage.ID.make(`msg_${automation.id}_1`)))
+        .run()
+        .pipe(Effect.orDie)
+      yield* TestClock.adjust("250 millis")
+      yield* drain
+      expect((yield* pending).map((row) => row.sessionID)).toContain(botSessionID)
+      expect((yield* automations.runs(automation.id))[0]).toHaveProperty("finishedAt")
+    }),
+  )
+
+  it.effect("restores an unfinished routine watcher without completing a queued child", () =>
+    Effect.gen(function* () {
+      const automations = yield* setupBot()
+      const sessions = yield* Session.Service
+      const { db } = yield* Database.Service
+      const automation = yield* createRoutine(automations)
+      const run = 1
+      const childID = runSessionID(automation.id, run)
+      const messageID = SessionMessage.ID.make(`msg_${automation.id}_${run}`)
+      const startedAt = yield* Clock.currentTimeMillis
+      yield* sessions.create({
+        id: childID,
+        parentID: botSessionID,
+        agent: Agent.ID.make("bot"),
+        title: automation.name,
+        metadata: {
+          botID,
+          automation: { id: automation.id, run },
+          routine: {},
+        },
+      })
+      yield* db
+        .update(SessionTable)
+        .set({ time_suspended: startedAt })
+        .where(eq(SessionTable.id, childID))
+        .run()
+        .pipe(Effect.orDie)
+      yield* sessions.prompt({ sessionID: childID, id: messageID, text: "Continue the routine", resume: false })
+      yield* db
+        .update(AutomationTable)
+        .set({ run_count: run, last_message_id: messageID, last_run_at: startedAt })
+        .where(eq(AutomationTable.id, automation.id))
+        .run()
+        .pipe(Effect.orDie)
+      yield* db
+        .insert(AutomationRunTable)
+        .values({
+          id: Automation.RunID.create(),
+          automation_id: automation.id,
+          run_number: run,
+          session_id: childID,
+          started_at: startedAt,
+          finished_at: null,
+          outcome: "fired",
+        })
+        .run()
+        .pipe(Effect.orDie)
+
+      wakes.length = 0
+      yield* automations.restoreRoutineWatchers
+      yield* drain
+
+      const runs = yield* automations.runs(automation.id)
+      expect(wakes).toContain(childID)
+      expect(runs).toMatchObject([{ runNumber: run, sessionID: childID }])
+      expect(runs[0]?.finishedAt).toBeUndefined()
+
+      yield* db
+        .delete(SessionInboxTable)
+        .where(eq(SessionInboxTable.id, messageID))
+        .run()
+        .pipe(Effect.orDie)
+      yield* TestClock.adjust("250 millis")
+      yield* drain
+      expect((yield* automations.runs(automation.id))[0]?.finishedAt).toBeUndefined()
+
+      yield* db
+        .update(SessionTable)
+        .set({ time_suspended: null })
+        .where(eq(SessionTable.id, childID))
+        .run()
+        .pipe(Effect.orDie)
+      yield* TestClock.adjust("250 millis")
+      yield* drain
+      expect((yield* automations.runs(automation.id))[0]?.finishedAt).toBeDefined()
     }),
   )
 
@@ -2339,6 +2430,29 @@ describe("Bot routines", () => {
       })
       expect(updated.trigger.type).toBe("heartbeat")
       expect(yield* automations.get(automation.id)).toMatchObject({ name: "Renamed brief" })
+    }),
+  )
+
+  it.effect("clears both routine limits and rejects combining clear with new limits", () =>
+    Effect.gen(function* () {
+      const automations = yield* setupBot()
+      const automation = yield* automations.create({
+        name: "Limited brief",
+        botID,
+        sessionID: botSessionID,
+        trigger: every("5 minutes"),
+        action: prompt("Collect updates."),
+        limits: { maxSteps: 4, maxDurationMs: 60_000 },
+      })
+      expect(automation.limits).toEqual({ maxSteps: 4, maxDurationMs: 60_000 })
+
+      const cleared = yield* automations.update(automation.id, { clearLimits: true })
+      expect(cleared).not.toHaveProperty("limits")
+
+      const error = yield* automations
+        .update(automation.id, { clearLimits: true, limits: { maxSteps: 2 } })
+        .pipe(Effect.flip)
+      expect(error).toBeInstanceOf(Automation.InvalidError)
     }),
   )
 

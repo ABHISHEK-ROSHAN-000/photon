@@ -1,5 +1,5 @@
 import { describe, expect } from "bun:test"
-import { Effect, Layer } from "effect"
+import { Deferred, Effect, Fiber, Layer } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Bot } from "@opencode/core/bot"
@@ -8,6 +8,7 @@ import { Connector } from "@opencode/core/connector"
 import { GoogleConnector } from "@opencode/core/connector/google"
 import { Database } from "@opencode/core/database/database"
 import { KV } from "@opencode/core/kv"
+import { OAuthDesktopConnector } from "@opencode/core/oauth/desktop-connector"
 import { Vault } from "@opencode/core/vault"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
@@ -26,6 +27,8 @@ interface FakeGoogle {
   readonly requests: string[]
   tokenResponse: { status: number; body: unknown }
   userinfoStatus: number
+  tokenGate?: { readonly requested: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void> }
+  apiResponse?: Response
 }
 
 const fake: FakeGoogle = {
@@ -38,10 +41,12 @@ function resetFake() {
   fake.requests.length = 0
   fake.tokenResponse = { status: 200, body: { access_token: "access-token-1", expires_in: 3600 } }
   fake.userinfoStatus = 200
+  fake.tokenGate = undefined
+  fake.apiResponse = undefined
 }
 
 const fakeHttp = HttpClient.make((request: HttpClientRequest.HttpClientRequest) =>
-  Effect.sync(() => {
+  Effect.gen(function* () {
     const url = request.url
     fake.requests.push(`${request.method} ${url}`)
     const json = (body: unknown, status = 200) =>
@@ -49,11 +54,19 @@ const fakeHttp = HttpClient.make((request: HttpClientRequest.HttpClientRequest) 
         request,
         new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
       )
-    if (url.startsWith(GoogleConnector.TOKEN_URL)) return json(fake.tokenResponse.body, fake.tokenResponse.status)
+    if (url.startsWith(GoogleConnector.TOKEN_URL)) {
+      if (fake.tokenGate) {
+        yield* Deferred.succeed(fake.tokenGate.requested, undefined)
+        yield* Deferred.await(fake.tokenGate.release)
+      }
+      return json(fake.tokenResponse.body, fake.tokenResponse.status)
+    }
     if (url.startsWith(GoogleConnector.REVOKE_URL)) return json({})
     if (url.startsWith(GoogleConnector.USERINFO_URL)) {
       return fake.userinfoStatus === 200 ? json({ email: "you@example.com" }) : json({ error: "unauthorized" }, fake.userinfoStatus)
     }
+    if (Object.values(GoogleConnector.BASES).some((base) => url.startsWith(base)))
+      return HttpClientResponse.fromWeb(request, fake.apiResponse ?? new Response("{}", { status: 200 }))
     return json({ error: "unexpected url" }, 500)
   }),
 )
@@ -127,6 +140,87 @@ describe("Google connector helpers", () => {
       expect(scopes).toContain("https://www.googleapis.com/auth/gmail.send")
       expect(scopes).toContain("https://www.googleapis.com/auth/calendar")
       expect(scopes).toContain("https://www.googleapis.com/auth/drive")
+    }),
+  )
+
+  it.effect("uses the reusable desktop OAuth protocol with provider-specific endpoints and parameters", () =>
+    Effect.gen(function* () {
+      const provider = {
+        name: "Example",
+        authorizationEndpoint: "https://login.example.test/authorize",
+        tokenEndpoint: "https://login.example.test/token",
+        revokeEndpoint: "https://login.example.test/revoke",
+        scopes: ["mail.read", "calendar.read"],
+        authorizationParameters: { prompt: "consent", audience: "desktop", state: "provider-state" },
+        tokenParameters: { audience: "desktop", grant_type: "provider-value" },
+      } satisfies OAuthDesktopConnector.Provider
+      const url = new URL(
+        OAuthDesktopConnector.authorizationURL(provider, {
+          clientID: "client-id",
+          redirectURI: "http://127.0.0.1:1234/callback",
+          state: "state-value",
+          challenge: "pkce-challenge",
+        }),
+      )
+      expect(url.origin + url.pathname).toBe(provider.authorizationEndpoint)
+      expect(url.searchParams.get("scope")).toBe("mail.read calendar.read")
+      expect(url.searchParams.get("prompt")).toBe("consent")
+      expect(url.searchParams.get("audience")).toBe("desktop")
+      expect(url.searchParams.get("state")).toBe("state-value")
+      expect(OAuthDesktopConnector.decodeTokenResponse('{"access_token":"access","refresh_token":"refresh"}')).toMatchObject({
+        accessToken: "access",
+        refreshToken: "refresh",
+      })
+
+      const requests: string[] = []
+      const forms: string[] = []
+      const http = HttpClient.make((request: HttpClientRequest.HttpClientRequest) =>
+        Effect.gen(function* () {
+          requests.push(`${request.method} ${request.url}`)
+          const webRequest = yield* HttpClientRequest.toWeb(request).pipe(Effect.orDie)
+          forms.push(yield* Effect.promise(() => webRequest.text()))
+          return HttpClientResponse.fromWeb(request, Response.json({ access_token: "provider-access" }))
+        }),
+      )
+      const result = yield* OAuthDesktopConnector.exchangeCode(http, provider, {
+        code: "authorization-code",
+        verifier: "verifier",
+        credentials: { clientID: "client-id", clientSecret: "client-secret" },
+        redirectURI: "http://127.0.0.1:1234/callback",
+      })
+      yield* OAuthDesktopConnector.revokeToken(http, provider, "provider-refresh")
+      expect(requests).toEqual([
+        "POST https://login.example.test/token",
+        "POST https://login.example.test/revoke",
+      ])
+      expect(new URLSearchParams(forms[0]).get("audience")).toBe("desktop")
+      expect(new URLSearchParams(forms[0]).get("grant_type")).toBe("authorization_code")
+      expect(result.tokens.accessToken).toBe("provider-access")
+    }),
+  )
+
+  it.live("runs the PKCE callback and pasted-redirect flow for a non-Google provider", () =>
+    Effect.gen(function* () {
+      const provider = {
+        name: "Example",
+        authorizationEndpoint: "https://login.example.test/authorize",
+        tokenEndpoint: "https://login.example.test/token",
+        callbackPath: "/oauth/callback",
+        scopes: ["profile.read"],
+      } satisfies OAuthDesktopConnector.Provider
+      const flow = yield* OAuthDesktopConnector.begin(provider, { clientID: "example-client" })
+      const redirect = new URL(flow.redirectURI)
+      expect(redirect.pathname).toBe(provider.callbackPath)
+      redirect.searchParams.set("state", "wrong-state")
+      redirect.searchParams.set("code", "stale-code")
+      const rejected = yield* flow.acceptRedirect(redirect.toString()).pipe(Effect.flip)
+      expect(rejected.message).toContain("state did not match")
+
+      redirect.searchParams.set("state", flow.state)
+      redirect.searchParams.set("code", "example-code")
+      yield* flow.acceptRedirect(redirect.toString())
+      expect(yield* flow.code).toBe("example-code")
+      yield* flow.answer()
     }),
   )
 
@@ -239,6 +333,71 @@ describe("Connector service", () => {
     }),
   )
 
+  it.effect("disconnect prevents an in-flight refresh from repopulating the access-token cache", () =>
+    Effect.gen(function* () {
+      resetFake()
+      const requested = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      fake.tokenGate = { requested, release }
+      const connector = yield* seedConnected()
+      const fiber = yield* connector.accessToken("google").pipe(Effect.forkChild({ startImmediately: true }))
+      yield* Deferred.await(requested)
+
+      yield* connector.disconnect("google")
+      yield* Deferred.succeed(release, undefined)
+      const result = yield* Fiber.join(fiber).pipe(Effect.exit)
+
+      expect(result._tag).toBe("Failure")
+      expect((yield* connector.status("google")).state).toBe("disconnected")
+      const missing = yield* connector.accessToken("google").pipe(Effect.flip)
+      expect(missing.message).toContain("not connected")
+    }),
+  )
+
+  it.effect("stops reading oversized Google JSON and downloads at their limits", () =>
+    Effect.gen(function* () {
+      resetFake()
+      const connector = yield* seedConnected()
+      const total = 2 * 1024 * 1024
+      let apiBytes = 0
+      fake.apiResponse = new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (apiBytes >= total) {
+              controller.close()
+              return
+            }
+            const chunk = new Uint8Array(64 * 1024)
+            apiBytes += chunk.byteLength
+            controller.enqueue(chunk)
+          },
+        }),
+      )
+
+      const apiFailure = yield* connector.call("google", "gmail", "GET", "/users/me/profile").pipe(Effect.flip)
+      expect(apiFailure.message).toContain("exceeded")
+      expect(apiBytes).toBeLessThan(total)
+
+      let downloadBytes = 0
+      fake.apiResponse = new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (downloadBytes >= 128 * 1024) {
+              controller.close()
+              return
+            }
+            const chunk = new Uint8Array(16 * 1024)
+            downloadBytes += chunk.byteLength
+            controller.enqueue(chunk)
+          },
+        }),
+      )
+      const downloadFailure = yield* connector.download("google", "drive", "/files/file-1?alt=media").pipe(Effect.flip)
+      expect(downloadFailure.message).toContain("exceeded")
+      expect(downloadBytes).toBeLessThan(128 * 1024)
+    }),
+  )
+
   it.live("completes the loopback PKCE callback and stores the refresh token in the vault", () =>
     Effect.gen(function* () {
       resetFake()
@@ -272,6 +431,49 @@ describe("Connector service", () => {
       expect(refresh && (yield* vault.resolve(refresh.id))).toBe("refresh-xyz")
       expect(JSON.stringify(status)).not.toContain("refresh-xyz")
       expect(JSON.stringify(status)).not.toContain("access-token-1")
+    }),
+  )
+
+  it.live("accepts a pasted OAuth redirect and fences a cancelled sign-in", () =>
+    Effect.gen(function* () {
+      resetFake()
+      fake.tokenResponse = {
+        status: 200,
+        body: { access_token: "manual-access-token", refresh_token: "manual-refresh-token", expires_in: 3600 },
+      }
+      const connector = yield* Connector.Service
+      const first = yield* connector.beginConnect("google", { clientJson: CLIENT_JSON })
+      const duplicate = yield* connector.beginConnect("google", { clientJson: CLIENT_JSON }).pipe(Effect.flip)
+      expect(duplicate.message).toContain("already in progress")
+      yield* connector.cancelConnect("google")
+
+      const second = yield* connector.beginConnect("google", { clientJson: CLIENT_JSON })
+      const secondURL = new URL(second.authUrl)
+      const redirect = new URL(secondURL.searchParams.get("redirect_uri") ?? "")
+      redirect.searchParams.set("state", new URL(first.authUrl).searchParams.get("state") ?? "")
+      redirect.searchParams.set("code", "stale-code")
+      const stale = yield* connector.beginConnect("google", { redirectURL: redirect.toString() }).pipe(Effect.flip)
+      expect(stale.message).toContain("state did not match")
+      expect((yield* connector.status("google")).state).toBe("connecting")
+
+      redirect.searchParams.set("state", secondURL.searchParams.get("state") ?? "")
+      redirect.searchParams.set("code", "manual-code")
+
+      const connected = yield* Deferred.make<void>()
+      const bus = yield* Bus.Service
+      const unsubscribe = yield* bus.listen((event) => {
+        if (event.type !== "connector.updated") return Effect.void
+        return connector.status("google").pipe(
+          Effect.flatMap((status) => (status.state === "connected" ? Deferred.succeed(connected, undefined) : Effect.void)),
+          Effect.asVoid,
+        )
+      })
+      yield* Effect.addFinalizer(() => unsubscribe)
+
+      const submitted = yield* connector.beginConnect("google", { redirectURL: redirect.toString() })
+      expect(submitted.authUrl).toBe(second.authUrl)
+      yield* Deferred.await(connected).pipe(Effect.timeout("10 seconds"))
+      expect((yield* connector.status("google")).state).toBe("connected")
     }),
   )
 })

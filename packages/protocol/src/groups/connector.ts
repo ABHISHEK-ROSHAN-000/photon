@@ -31,7 +31,7 @@ export const ConnectorEndpoints = [
     annotations(
       "connect",
       "Begin connector sign-in",
-      "Store the OAuth client credentials in the vault and return the browser authorization URL. The loopback callback completes the connection.",
+      "Store OAuth client credentials in the vault and return the browser authorization URL, or submit the copied redirect URL to complete a pending sign-in when loopback is unavailable.",
     ),
   ),
   HttpApiEndpoint.post("connector.cancel", "/api/experimental/connector/:provider/cancel", {

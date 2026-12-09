@@ -41,7 +41,8 @@ export const makeBot = Effect.gen(function* () {
           .pipe(Effect.map((data) => ({ data }))),
       ),
     interrupt: (id: Bot.ID) => managed(bots.interrupt(id).pipe(Effect.map((interrupted) => ({ data: { interrupted } })))),
-    reset: (id: Bot.ID) => managed(bots.reset(id).pipe(Effect.map((data) => ({ data })))),
+    reset: (id: Bot.ID, payload: Bot.ResetInput | undefined) =>
+      managed(bots.reset(id, payload ?? {}).pipe(Effect.map((data) => ({ data })))),
     setPrimary: (id: Bot.ID) => managed(bots.setPrimary(id).pipe(Effect.map((data) => ({ data })))),
     pending: (id: Bot.ID) => managed(bots.pending(id).pipe(Effect.map((data) => ({ data })))),
     log: (id: Bot.ID) => managed(bots.log(id).pipe(Effect.map((data) => ({ data })))),

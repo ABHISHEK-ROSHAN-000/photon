@@ -663,8 +663,8 @@ export function createLabFetch(
               integrationID === "github-copilot" || integrationID === "xai"
                 ? "https://example.test/device?user_code=KBSC-TK37"
                 : integrationID === "opencode"
-                  ? "https://opencode.ai/auth/device?user_code=WXYZ-2345"
-                  : "https://opencode.ai/auth/authorize",
+                  ? "https://example.test/auth/device?user_code=WXYZ-2345"
+                  : "https://example.test/auth/authorize",
             instructions: "",
             mode: integrationID === "acme-code" ? "code" : "auto",
             paste: REDIRECT_PASTE.includes(integrationID) ? true : undefined,

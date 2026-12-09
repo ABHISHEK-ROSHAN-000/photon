@@ -44,7 +44,7 @@ const drafts: Record<State, string> = {
 const selectedModel = {
   id: LAB_MODEL.id,
   providerID: LAB_MODEL.providerID,
-  api: { id: LAB_MODEL.id, url: "https://opencode.ai", npm: "@ai-sdk/anthropic" },
+  api: { id: LAB_MODEL.id, url: "https://api.anthropic.com", npm: "@ai-sdk/anthropic" },
   name: "Claude Opus 5.5",
   family: "claude-opus",
   capabilities: {

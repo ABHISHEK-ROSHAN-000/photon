@@ -54,7 +54,7 @@ export type CommandPaletteEntry = {
 const ENTRY_LIMIT = 5
 
 // The palette opens with these host commands. Featured plugin commands list before the view toggles.
-const COMMON_COMMAND_IDS = ["session.new", "workspace.new", "session.previous", "session.next"] as const
+const COMMON_COMMAND_IDS = ["workspace.new", "session.previous", "session.next"] as const
 
 const COMMON_VIEW_COMMAND_IDS = ["review.toggle"] as const
 
@@ -166,8 +166,6 @@ export function createCommandPaletteModel() {
     return order.slice(0, ENTRY_LIMIT).map((path) => createCommandPaletteFileEntry(path, category))
   })
 
-  const sessions = createAllServerSessionEntries()
-
   const select = (item: CommandPaletteEntry | undefined) => {
     if (!item) return
     preview.select(item)
@@ -205,7 +203,6 @@ export function createCommandPaletteModel() {
     commandEntries,
     preferredCommandEntries,
     recentFileEntries,
-    sessions,
     settings,
     highlight: preview.highlight,
     select,

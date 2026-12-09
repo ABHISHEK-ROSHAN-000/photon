@@ -120,6 +120,13 @@ export const UpdateInput = Schema.Struct({
 }).annotate({ identifier: "Bot.UpdateInput" })
 export interface UpdateInput extends Schema.Schema.Type<typeof UpdateInput> {}
 
+export const ResetInput = Schema.Struct({
+  purge: Schema.Boolean.pipe(optional).annotate({
+    description: "Delete the current conversation instead of archiving it. Earlier Bot history is retained.",
+  }),
+}).annotate({ identifier: "Bot.ResetInput" })
+export interface ResetInput extends Schema.Schema.Type<typeof ResetInput> {}
+
 export const PromptInput = Schema.Struct({
   id: MessageID.pipe(optional).annotate({ description: "Client-generated message ID for idempotent admission." }),
   text: Schema.String.check(Schema.isMinLength(1)),

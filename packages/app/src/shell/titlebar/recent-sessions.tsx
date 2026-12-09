@@ -1387,9 +1387,11 @@ export function RecentSessionTab(props: RecentSessionTabProps & { dragging?: boo
       <Menu.Item disabled={exporter.exporting(exportTarget())} onSelect={() => exporter.export(exportTarget())}>
         {language.t("common.export")}…
       </Menu.Item>
-      <Menu.Separator />
-      <Menu.Item onSelect={props.onArchive}>{language.t("common.archive")}</Menu.Item>
-      <Menu.Item onSelect={props.onDelete}>{language.t("common.delete")}…</Menu.Item>
+      <Show when={item().session.metadata?.botID === undefined}>
+        <Menu.Separator />
+        <Menu.Item onSelect={props.onArchive}>{language.t("common.archive")}</Menu.Item>
+        <Menu.Item onSelect={props.onDelete}>{language.t("common.delete")}…</Menu.Item>
+      </Show>
     </>
   )
 

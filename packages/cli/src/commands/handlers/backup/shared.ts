@@ -11,7 +11,7 @@ export const dirs = Effect.fn("cli.backup.dirs")(function* () {
     data: global.data,
     config: global.config,
     state: global.state,
-    database: databasePath(global.data),
+    database: yield* Effect.promise(() => databasePath(global.data, global.state)),
   }
 })
 

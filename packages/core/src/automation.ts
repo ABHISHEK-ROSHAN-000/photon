@@ -64,8 +64,9 @@ import { Project } from "./project.js"
 import { Session } from "./session.js"
 import { SessionExecution } from "./session/execution.js"
 import { SessionMessage } from "./session/message.js"
+import { SessionRoutine } from "./session/routine.js"
 import { SessionSchema } from "./session/schema.js"
-import { SessionInboxTable } from "./session/sql.js"
+import { SessionInboxTable, SessionTable } from "./session/sql.js"
 import { SubagentDepth } from "./session/subagent-depth.js"
 import { ShellResult } from "./shell/result.js"
 
@@ -147,6 +148,8 @@ export interface Interface {
     id: ID,
     input: UpdateInput,
   ) => Effect.Effect<Info, NotFoundError | DisabledError | InvalidError>
+  /** Reattaches in-flight Bot routine watchers after Session restart recovery has been scheduled. */
+  readonly restoreRoutineWatchers: Effect.Effect<void>
   /** Interrupts the automation's in-flight run (bot routines and subagent children), leaving its schedule untouched. */
   readonly stopRun: (id: ID) => Effect.Effect<Info, NotFoundError | DisabledError | InvalidError>
   /** Constant-time check of a webhook bearer secret against the stored hash. */
@@ -317,6 +320,7 @@ const layer = Layer.effect(
     const scope = yield* Effect.scope
     const doorbell = yield* Latch.make()
     const watches = yield* FiberMap.make<ID>()
+    const routineWatches = yield* FiberMap.make<string>()
 
     /**
      * The agent a run's child Session starts with, if `owner` could start it with the subagent tool: not hidden, not
@@ -416,46 +420,51 @@ const layer = Layer.effect(
      * run twice. A pause that landed meanwhile wins too, except with `evenIfPaused`, for a run that already happened:
      * that is still counted, and the automation stays paused unless the run was its last.
      */
-    const settle = (row: Row, values: Partial<Row>, options?: { readonly evenIfPaused: boolean; readonly sessionID?: SessionSchema.ID }) =>
-      Effect.gen(function* () {
-        // A counted run that reaches the repeat cap completes the automation.
-        const effective =
-          values.run_count !== undefined && row.repeat !== null && values.run_count >= row.repeat
-            ? { ...values, status: "done" as const, next_due_at: null }
-            : values
-        const updated = yield* db
-          .update(AutomationTable)
-          .set(effective)
-          .where(
-            and(
-              eq(AutomationTable.id, row.id),
-              eq(AutomationTable.run_count, row.run_count),
-              options?.evenIfPaused ? ne(AutomationTable.status, "done") : eq(AutomationTable.status, "active"),
-            ),
-          )
-          .returning({ id: AutomationTable.id })
-          .all()
-          .pipe(Effect.orDie)
-        // A settle that actually counted a run also records it in run history. Skips that
-        // leave run_count untouched (coalesced/busy beats) are not runs and get no row.
-        if (updated.length === 0 || values.run_count === undefined) return
-        const started = values.last_run_at ?? values.time_updated ?? (yield* Clock.currentTimeMillis)
-        yield* db
-          .insert(AutomationRunTable)
-          .values({
-            id: RunID.create(),
-            automation_id: row.id,
-            run_number: values.run_count,
-            session_id: options?.sessionID ?? row.session_id,
-            started_at: started,
-            finished_at: started,
-            outcome: values.last_outcome ?? "fired",
-            output: values.last_output ?? undefined,
-          })
-          .onConflictDoNothing()
-          .run()
-          .pipe(Effect.orDie)
-      })
+    const settle = (
+      row: Row,
+      values: Partial<Row>,
+      options?: { readonly evenIfPaused: boolean; readonly sessionID?: SessionSchema.ID; readonly unfinished?: boolean },
+    ) =>
+      db.transaction((tx) =>
+        Effect.gen(function* () {
+          // A counted run that reaches the repeat cap completes the automation.
+          const effective =
+            values.run_count !== undefined && row.repeat !== null && values.run_count >= row.repeat
+              ? { ...values, status: "done" as const, next_due_at: null }
+              : values
+          const updated = yield* tx
+            .update(AutomationTable)
+            .set(effective)
+            .where(
+              and(
+                eq(AutomationTable.id, row.id),
+                eq(AutomationTable.run_count, row.run_count),
+                options?.evenIfPaused ? ne(AutomationTable.status, "done") : eq(AutomationTable.status, "active"),
+              ),
+            )
+            .returning({ id: AutomationTable.id })
+            .all()
+            .pipe(Effect.orDie)
+          // A counted run that has no history row cannot be recovered after a crash, so keep both writes atomic.
+          if (updated.length === 0 || values.run_count === undefined) return
+          const started = values.last_run_at ?? values.time_updated ?? (yield* Clock.currentTimeMillis)
+          yield* tx
+            .insert(AutomationRunTable)
+            .values({
+              id: RunID.create(),
+              automation_id: row.id,
+              run_number: values.run_count,
+              session_id: options?.sessionID ?? row.session_id,
+              started_at: started,
+              finished_at: options?.unfinished ? null : started,
+              outcome: values.last_outcome ?? "fired",
+              output: values.last_output ?? undefined,
+            })
+            .onConflictDoNothing()
+            .run()
+            .pipe(Effect.orDie)
+        }),
+      ).pipe(Effect.orDie)
 
     const pauseWith = (row: Row, now: number, reason: string) =>
       settle(
@@ -626,24 +635,25 @@ const layer = Layer.effect(
       childID: SessionSchema.ID,
       run: number,
       botID: Bot.ID,
+      startedAt: number,
     ) {
-      const started = Date.now()
       const deadline = row.max_duration_ms ?? DEFAULT_ROUTINE_TIMEOUT_MS
       let limited = false
+      const messageID = SessionMessage.ID.make(`msg_${row.id}_${run}`)
 
-      while ((yield* sessions.active).has(childID)) {
-        if (Date.now() - started > deadline) {
+      while (true) {
+        const active = (yield* sessions.active).has(childID)
+        const claimed = yield* db
+          .select({ id: SessionTable.id })
+          .from(SessionTable)
+          .where(and(eq(SessionTable.id, childID), isNotNull(SessionTable.time_suspended)))
+          .get()
+          .pipe(Effect.orDie, Effect.map((item) => item !== undefined))
+        const queued = yield* pending(messageID)
+        if (!active && !claimed && !queued) break
+        if (active && (yield* Clock.currentTimeMillis) - startedAt > deadline) {
           limited = true
           break
-        }
-        if (row.max_steps !== null) {
-          const steps = yield* sessions
-            .context(childID)
-            .pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<SessionMessage.Info>)))
-          if (steps.filter((message) => message.type === "assistant").length > row.max_steps) {
-            limited = true
-            break
-          }
         }
         yield* Effect.sleep("250 millis")
       }
@@ -654,6 +664,8 @@ const layer = Layer.effect(
       const context: ReadonlyArray<SessionMessage.Info> = yield* sessions
         .context(childID)
         .pipe(Effect.catch(() => Effect.succeed([] as ReadonlyArray<SessionMessage.Info>)))
+      const child = yield* existing(childID)
+      limited ||= SessionRoutine.maxStepsReached(child?.metadata)
       const lastAssistant = [...context].reverse().find((message) => message.type === "assistant")
       const reply =
         lastAssistant?.type === "assistant"
@@ -666,7 +678,7 @@ const layer = Layer.effect(
         limited ? `Stopped: run limit reached\n${reply}` : reply || "(no output)",
       )
       const outcome = limited ? "failed" : "fired"
-      const ended = Date.now()
+      const ended = yield* Clock.currentTimeMillis
 
       yield* db
         .update(AutomationRunTable)
@@ -761,7 +773,11 @@ const layer = Layer.effect(
         agent: BOT_AGENT_ID,
         model: owner.model,
         title: row.name,
-        metadata: { botID: row.bot_id, automation: { id: row.id, run }, routine: true },
+        metadata: {
+          botID: row.bot_id,
+          automation: { id: row.id, run },
+          routine: { maxSteps: row.max_steps },
+        },
       })
       if (child.parentID !== owner.id || child.agent !== BOT_AGENT_ID || child.projectID !== row.project_id)
         return yield* new InvalidError({ reason: `Routine child ${child.id} has a different parent, agent or project` })
@@ -790,9 +806,14 @@ const layer = Layer.effect(
           ...advance(row, now, false, undefined, manual),
           time_updated: now,
         },
-        { evenIfPaused: true, sessionID: child.id },
+        { evenIfPaused: true, sessionID: child.id, unfinished: true },
       )
-      yield* watchRoutine(row, child.id, run, bot.id).pipe(Effect.forkIn(scope))
+      yield* FiberMap.run(
+        routineWatches,
+        `${row.id}:${run}`,
+        watchRoutine(row, child.id, run, bot.id, now),
+        { onlyIfMissing: true },
+      )
     })
 
     const runAction = Effect.fnUntraced(
@@ -1257,6 +1278,41 @@ const layer = Layer.effect(
       return active.length
     })
 
+    const restoreRoutineWatchers = Effect.fn("Automation.restoreRoutineWatchers")(function* () {
+      const unfinished = yield* db
+        .select({
+          automation: AutomationTable,
+          run: AutomationRunTable.run_number,
+          sessionID: AutomationRunTable.session_id,
+          startedAt: AutomationRunTable.started_at,
+        })
+        .from(AutomationRunTable)
+        .innerJoin(AutomationTable, eq(AutomationTable.id, AutomationRunTable.automation_id))
+        .where(isNull(AutomationRunTable.finished_at))
+        .all()
+        .pipe(Effect.orDie)
+
+      yield* Effect.forEach(
+        unfinished,
+        (item) =>
+          Effect.gen(function* () {
+            const row = item.automation
+            if (!item.sessionID || !row.bot_id || row.action.type !== "prompt") return
+            const childID = runSessionID(row.id, item.run)
+            if (item.sessionID !== childID) return
+            if (yield* pending(SessionMessage.ID.make(`msg_${row.id}_${item.run}`)))
+              yield* execution.wake(childID)
+            yield* FiberMap.run(
+              routineWatches,
+              `${row.id}:${item.run}`,
+              watchRoutine(row, childID, item.run, Bot.ID.make(row.bot_id), item.startedAt),
+              { onlyIfMissing: true },
+            )
+          }),
+        { discard: true },
+      )
+    })
+
     /** Sleeps until the doorbell rings (an automation was created or resumed) or MAX_SLEEP passes. */
     const idle = doorbell.await.pipe(Effect.timeoutOption(MAX_SLEEP))
 
@@ -1645,6 +1701,8 @@ const layer = Layer.effect(
       update: Effect.fn("Automation.update")(function* (id, input) {
         const row = yield* findVisible(id)
         if (row.status === "done") return yield* new InvalidError({ reason: "A completed automation cannot be edited" })
+        if (input.clearLimits && input.limits !== undefined)
+          return yield* new InvalidError({ reason: "clearLimits cannot be combined with limits" })
         if (input.repeat !== undefined && input.repeat !== null && input.repeat < 1)
           return yield* new InvalidError({ reason: "repeat must be at least 1" })
 
@@ -1677,8 +1735,8 @@ const layer = Layer.effect(
             when_busy: input.whenBusy ?? row.when_busy,
             report: input.report ?? row.report,
             repeat,
-            max_steps: input.limits?.maxSteps ?? row.max_steps,
-            max_duration_ms: input.limits?.maxDurationMs ?? row.max_duration_ms,
+            max_steps: input.clearLimits ? null : (input.limits?.maxSteps ?? row.max_steps),
+            max_duration_ms: input.clearLimits ? null : (input.limits?.maxDurationMs ?? row.max_duration_ms),
             status: done ? "done" : row.status,
             time_updated: now,
           })
@@ -1688,6 +1746,7 @@ const layer = Layer.effect(
         yield* doorbell.open
         return toInfo(yield* find(id))
       }),
+      restoreRoutineWatchers: restoreRoutineWatchers(),
       stopRun: Effect.fn("Automation.stopRun")(function* (id) {
         const row = yield* findVisible(id)
         if (row.run_count < 1) return yield* new InvalidError({ reason: "No run is in flight" })

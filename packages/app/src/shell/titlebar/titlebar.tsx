@@ -2,7 +2,6 @@ import { createEffect, createMemo, createSignal, Match, on, onCleanup, Show, Swi
 import { Portal } from "solid-js/web"
 import { useLocation } from "@solidjs/router"
 import { uuid } from "@opencode/util/uuid"
-import { useDialog } from "@opencode/ui/context/dialog"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Icon } from "@opencode/ui/icon"
 import { Keybind } from "@opencode/ui/keybind"
@@ -47,7 +46,6 @@ import { sessionTabTitle } from "./tab-title"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
 import { useSessionTabAvatarState } from "@/shell/layout/project-avatar-state"
 import { ActivityRing } from "@opencode/ui/activity-ring"
-import { RecentlyClosedTabsMenu } from "./recently-closed-tabs-menu"
 import { useSettingsCommand, useSettingsDialog } from "@/settings/command"
 import { TitlebarItems, useTitlebarItems } from "@/runtime/plugin/titlebar-items"
 import { createRouteTabSync } from "./route-sync"
@@ -65,8 +63,6 @@ import {
   useTabGroups,
   VerticalTabGroupsControls,
 } from "./tab-groups-ui"
-
-export const newTabCommand = { id: "tab.new", keybind: "mod+t,mod+n" }
 
 /** Search projects: a draft searches in place; everywhere else it opens a new draft with the project picker open. */
 export const projectSearchCommand = { id: "project.select", keybind: "mod+shift+o" }
@@ -130,7 +126,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
   const settings = useSettings()
 
   const openSettings = useSettingsDialog()
-  const dialog = useDialog()
   const location = useLocation()
   const mobile = createMediaQuery("(max-width: 767px)")
   const bottom = createMemo(() => mobile() && settings.general.mobileTitlebarPosition() === "bottom")
@@ -465,46 +460,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
               </Show>
             )
 
-            const searchButton = (vertical = false) => (
-              <Show
-                when={vertical}
-                fallback={
-                  <Tooltip
-                    placement="bottom"
-                    value={
-                      <>
-                        {language.t("command.session.search")}
-                        <Keybind keys={command.keybindParts("sessions.search")} variant="neutral" />
-                      </>
-                    }
-                    class="shrink-0"
-                  >
-                    <IconButton
-                      type="button"
-                      variant="ghost-muted"
-                      size="large"
-                      class="!w-9 shrink-0"
-                      icon={<Icon name="magnifying-glass" />}
-                      onClick={() => command.trigger("sessions.search")}
-                      aria-label={language.t("command.session.search")}
-                    />
-                  </Tooltip>
-                }
-              >
-                <SidebarAction
-                  action="vertical-tabs-search"
-                  icon="magnifying-glass"
-                  label={language.t("command.session.search")}
-                  keybind={command.keybindParts("sessions.search")}
-                  onClick={() => command.trigger("sessions.search")}
-                />
-              </Show>
-            )
-
-            const newSessionButton = () => (
-              <RecentlyClosedTabsMenu vertical onNewTab={openNewTab} keybind={command.keybindParts("tab.new")} />
-            )
-
             const settingsButton = () => {
               const show = useSettingsCommand()
 
@@ -521,9 +476,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
             }
 
             const firstSidebarAction = () => (
-              <Show when={projectNavigation() || settings.appearance.navigationPrototype()} fallback={homeButton(true)}>
-                {newSessionButton()}
-              </Show>
+              homeButton(true)
             )
 
             const automationsButton = (vertical = false) => (
@@ -576,25 +529,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                 category: language.t("command.category.view"),
                 onSelect: toggleAutomations,
               },
-              {
-                id: "sessions.search",
-                title: language.t("command.session.search"),
-                category: language.t("command.category.session"),
-                // Bot-first navigation: sessions are reached through their bot, not searched directly.
-                hidden: true,
-                keybind: "mod+shift+f",
-                onSelect: async () => {
-                  // Without a search dialog, search is on Home, whose search field takes focus when it opens.
-                  if (settings.appearance.homeSearch()) {
-                    if (layout.route().type !== "home") return void toggleHome()
-
-                    return void command.trigger("session.search")
-                  }
-
-                  const { DialogSessionSearch } = await import("@/shell/commands/session-search")
-                  void dialog.show(() => <DialogSessionSearch />)
-                },
-              },
             ])
 
             command.register("tabs", () => {
@@ -613,13 +547,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
               }
 
               return [
-                {
-                  ...newTabCommand,
-                  category: "tab",
-                  title: language.t("command.session.new"),
-                  hidden: true,
-                  onSelect: openNewTab,
-                },
                 current && {
                   id: "tab.close",
                   category: "tab",
@@ -644,21 +571,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                 },
               ].filter((v) => !!v)
             })
-
-            // A draft registers this command under the same key and shadows it while mounted, searching projects in place.
-            // Sharing the key, not checking the route, keeps exactly one owner while the router commits a transition.
-            command.register(projectSearchCommand.id, () => [
-              {
-                ...projectSearchCommand,
-                title: language.t("session.new.project.search"),
-                category: language.t("command.category.project"),
-                onSelect: () => {
-                  const draftID = uuid()
-
-                  if (openDraft(draftID)) layout.draft.projectSearch.request(draftID)
-                },
-              },
-            ])
 
             const [mobileTabsState, setMobileTabsState] = createSignal(INITIAL_MOBILE_TABS_STATE)
             let closeTimer: ReturnType<typeof setTimeout> | undefined
@@ -857,7 +769,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                           {/* Pulls the first tab's avatar 10px from Search, past the row gap plus the tab's own inset. */}
                           <div class="-me-0.5 flex shrink-0 items-center gap-0.5">
                             {homeButton()}
-                            <Show when={!settings.appearance.navigationPrototype()}>{searchButton()}</Show>
                             {automationsButton()}
                           </div>
                         </Show>
@@ -1033,15 +944,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                     onReorder={(keys) => tabsStoreActions.reorder(keys)}
                                   />
                                 </Show>
-                                <RecentlyClosedTabsMenu
-                                  onNewTab={openNewTab}
-                                  tooltip={
-                                    <>
-                                      {language.t("command.session.new")}
-                                      <Keybind keys={command.keybindParts("tab.new")} variant="neutral" />
-                                    </>
-                                  }
-                                />
                               </>
                             }
                           >
@@ -1100,9 +1002,8 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                           when={settings.appearance.navigationPrototype()}
                                           fallback={
                                             <>
-                                              {searchButton(true)}
                                               {automationsButton(true)}
-                                              <Show when={projectNavigation()} fallback={newSessionButton()}>
+                                              <Show when={projectNavigation()}>
                                                 {settingsButton()}
                                               </Show>
                                             </>

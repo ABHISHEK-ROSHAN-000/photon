@@ -14,6 +14,7 @@ import { Location } from "@opencode/core/location"
 import { Machines } from "@opencode/core/machine/machines"
 import { Workspace } from "@opencode/core/workspace"
 import { Bot } from "@opencode/schema/bot"
+import { GoogleConnector } from "@opencode/core/connector/google"
 import { Permission } from "@opencode/core/permission"
 import { PermissionTable } from "@opencode/core/permission/sql"
 import { PermissionSaved } from "@opencode/core/permission/saved"
@@ -1035,6 +1036,52 @@ describe("Permission", () => {
         .pipe(Effect.flip)
       expect(read).toBeInstanceOf(Permission.BlockedError)
       expect(yield* service.list()).toEqual([])
+    }),
+  )
+
+  it.effect("asks for Google writes by default and blocks them in routines and delegations even when allowed", () =>
+    Effect.gen(function* () {
+      yield* setup(Agent.Info.default(Agent.ID.make("test")).permissions)
+      const service = yield* Permission.Service
+      for (const action of GoogleConnector.WRITE_TOOLS) {
+        const ask = yield* service.ask({
+          sessionID: Session.ID.make("ses_test"),
+          action,
+          resources: ["*"],
+        })
+        expect(ask.effect).toBe("ask")
+      }
+
+      yield* setup([{ action: "*", resource: "*", effect: "allow" }])
+      const routineID = Session.ID.make("ses_aut_google_write")
+      const delegateID = Session.ID.make("ses_del_google_write")
+      const { db } = yield* Database.Service
+      for (const [id, slug] of [[routineID, "routine"], [delegateID, "delegate"]] as const) {
+        yield* db
+          .insert(SessionTable)
+          .values({
+            id,
+            project_id: Project.ID.global,
+            slug,
+            directory: "/project",
+            title: slug,
+            version: "test",
+            agent: Agent.ID.make("test"),
+          })
+          .onConflictDoNothing()
+          .run()
+          .pipe(Effect.orDie)
+      }
+
+      for (const sessionID of [routineID, delegateID]) {
+        for (const action of GoogleConnector.WRITE_TOOLS) {
+          const denied = yield* service
+            .assert({ sessionID, action, resources: ["*"] })
+            .pipe(Effect.flip)
+          if (!(denied instanceof Permission.BlockedError)) throw new Error("Expected the Google write to be denied")
+          expect(denied.reason).toContain("Google writes are not available")
+        }
+      }
     }),
   )
 

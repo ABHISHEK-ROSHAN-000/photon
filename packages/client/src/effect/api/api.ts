@@ -2587,6 +2587,7 @@ export type ExperimentalAutomationUpdateInput = {
   readonly whenBusy?: Automation.WhenBusy | undefined
   readonly report?: Automation.Report | undefined
   readonly repeat?: number | null | undefined
+  readonly clearLimits?: boolean | undefined
   readonly limits?: Automation.Limits | undefined
 }
 export type ExperimentalAutomationUpdateOutput = Automation.Info
@@ -2682,7 +2683,7 @@ export type ExperimentalBotInterruptOperation<E = never> = (
   input: ExperimentalBotInterruptInput,
 ) => Effect.Effect<ExperimentalBotInterruptOutput, E>
 
-export type ExperimentalBotResetInput = { readonly botID: Bot.ID }
+export type ExperimentalBotResetInput = { readonly botID: Bot.ID; readonly payload: Bot.ResetInput | undefined }
 export type ExperimentalBotResetOutput = Bot.Info
 export type ExperimentalBotResetOperation<E = never> = (
   input: ExperimentalBotResetInput,
@@ -2803,6 +2804,7 @@ export type ExperimentalConnectorConnectInput = {
   readonly clientJson?: string | undefined
   readonly clientID?: string | undefined
   readonly clientSecret?: string | undefined
+  readonly redirectURL?: string | undefined
 }
 export type ExperimentalConnectorConnectOutput = { readonly authUrl: string }
 export type ExperimentalConnectorConnectOperation<E = never> = (

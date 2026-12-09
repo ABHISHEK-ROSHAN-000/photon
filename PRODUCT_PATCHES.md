@@ -10,6 +10,8 @@ must survive future imports so the product boundary stays intact.
   names are Photon. The service authentication username is always `photon`.
 - The default local port is `27182`, with Photon-specific channel fallbacks.
 - `PHOTON_HOME` selects an isolated data and service root.
+- Installed services persist `PHOTON_HOME` in their launcher environment so
+  login-started daemons use the same isolated root as the installing command.
 - User-visible strings and assets use Photon branding. Internal
   `@opencode/*` workspace package names remain as implementation details.
 - The configuration filename remains `opencode.json` until a migration is
@@ -19,6 +21,11 @@ must survive future imports so the product boundary stays intact.
 
 - Built-in hosted provider loading is disabled. Photon does not contact the
   hosted account, Go, Console, model catalog, changelog, or update services.
+- The model catalogue does not fetch a hosted source by default. A custom
+  catalogue can be selected with `PHOTON_MODELS_URL` (HTTP(S), without
+  credentials, query, or fragment); `PHOTON_MODELS_FETCH` and
+  `PHOTON_DISABLE_MODELS_FETCH` control fetching, and `PHOTON_MODELS_PATH`
+  selects a local file.
 - The desktop packaging configuration has no publish or update feed.
 - `photon upgrade` fails unless development explicitly sets
   `PHOTON_UPDATES=1`; even then it only exercises the local update machinery.
@@ -440,9 +447,10 @@ delivery path is opencode's own subagent pipeline.
   `cli/src/services/backup.ts`): bundle directory with a WAL-safe database
   snapshot (`VACUUM INTO` via bun:sqlite), vault key, config, bot
   workspaces, and global memory, plus a hashed `manifest.json`. Verify
-  recomputes hashes; restore refuses to run while the daemon is up and
-  re-verifies before overwriting. Bundles contain secrets — documented in
-  README/`docs/security.md`.
+  recomputes hashes; restore detects both managed and foreground Photon
+  servers, serializes against startup/migration, re-verifies, and replaces the
+  selected Photon-owned directories and database rather than overlaying stale
+  files. Bundles contain secrets — documented in README/`docs/security.md`.
 - **Shipping mirrors opencode** (user decision): root `install` script
   gained download mode (GitHub Releases, OS/arch/baseline/musl detection,
   `~/.photon/bin`, PATH patching; same `--version/--binary/--no-modify-path`
@@ -471,6 +479,19 @@ desktop electron-builder config tests pass with the new prod publish
 feed; `bun run check` passes; `lint:changed` clean. Service install was
 not run against the real schedulers (generators are unit tested; the
 Windows task path uses schtasks directly).
+
+### Packaging/network audit corrections (2026-12-08)
+
+- The database path is now `<PHOTON_HOME>/data/photon.sqlite`. A lone legacy
+  `opencode*.db` database migrates only after a WAL checkpoint and validation;
+  simultaneous Photon/legacy files, multiple legacy databases, missing-main
+  sidecars, or a busy live database fail without deleting either dataset.
+- Managed services fall back to an ephemeral port after the configured bind
+  remains occupied, then persist and register the actual bound port.
+- App help/feedback links point to the Photon GitHub repository, browser
+  notifications use the local app icon, and app/desktop metadata is Photon
+  branded. The imported icon artwork itself remains deferred per the P0
+  decision above.
 
 **v0.1.0 release (2026-12-07):** tagged and published via the release
 workflow after three fix iterations (missing TEAM_MEMBERS file the build

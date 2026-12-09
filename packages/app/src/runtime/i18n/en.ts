@@ -345,6 +345,8 @@ export const dict = {
 
   "palette.search.placeholder": "Search files, commands, and sessions",
   "palette.search.placeholder.home": "Search commands and sessions",
+  "palette.search.placeholder.filesAndCommands": "Search files and commands",
+  "palette.search.placeholder.commands": "Search commands",
   "palette.empty": "No results found",
   "palette.group.commands": "Commands",
   "palette.group.files": "Files",
@@ -793,7 +795,7 @@ export const dict = {
   "error.page.action.updateTo": "Update to {{version}}",
   "error.page.circular": "[Circular]",
   "error.page.report.prefix": "Please report this error to the Photon team",
-  "error.page.report.discord": "on Discord",
+  "error.page.report.discord": "on GitHub",
   "error.page.version": "Version: {{version}}",
 
   "error.dev.rootNotFound":
@@ -1767,6 +1769,11 @@ export const dict = {
   "settings.connectors.openBrowser": "Open sign-in page",
   "settings.connectors.copyLink": "Copy sign-in link",
   "settings.connectors.copied": "Link copied",
+  "settings.connectors.redirect.title": "Complete sign-in from another device",
+  "settings.connectors.redirect.description":
+    "If the browser cannot reach Photon after Google sign-in, copy the full URL from its address bar and paste it here.",
+  "settings.connectors.redirect.placeholder": "Paste the full Google redirect URL",
+  "settings.connectors.redirect.submit": "Complete sign-in",
   "settings.connectors.retry": "Try again",
   "settings.connectors.notes.title": "Good to know",
   "settings.connectors.notes.vaultTitle": "Stored on this device",

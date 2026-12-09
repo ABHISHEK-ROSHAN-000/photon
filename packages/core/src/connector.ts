@@ -1,17 +1,18 @@
 export * as Connector from "./connector.js"
 
-import { Context, DateTime, Deferred, Effect, Exit, Fiber, Layer, Option, Schema } from "effect"
+import { Context, DateTime, Deferred, Effect, Exit, Fiber, Layer, Option, Schema, Semaphore } from "effect"
 import { Connector as ConnectorSchema } from "@opencode/schema/connector"
 import { Bus } from "./bus.js"
 import { KV } from "./kv.js"
 import { Vault } from "./vault.js"
 import { GoogleConnector } from "./connector/google.js"
-import { OauthLoopback } from "./oauth/loopback.js"
-import { randomBytes } from "node:crypto"
+import { OAuthDesktopConnector } from "./oauth/desktop-connector.js"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { makeGlobalNode, Node } from "@opencode/util/effect/app-node"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { httpClient } from "@opencode/util/effect/app-node-platform"
+import { collectBoundedResponseBody } from "./tool/http-body.js"
+import { redactString } from "@opencode/util/redact"
 
 export const ProviderID = ConnectorSchema.ProviderID
 export type ProviderID = typeof ProviderID.Type
@@ -44,6 +45,17 @@ type StoredState = {
     readonly clientSecret?: string
     readonly refresh?: string
   }
+}
+
+interface PendingConnect {
+  readonly ready: Deferred.Deferred<string, InvalidError>
+  readonly started: Deferred.Deferred<void>
+  readonly created: Vault.ID[]
+  prior?: StoredState
+  priorLoaded?: boolean
+  authorization?: OAuthDesktopConnector.Authorization
+  fiber?: Fiber.Fiber<Status, InvalidError>
+  cancelled?: boolean
 }
 
 const StoredSchema = Schema.Struct({
@@ -86,7 +98,7 @@ export interface Interface {
     path: string,
     body?: Schema.Json,
   ) => Effect.Effect<Schema.Json, InvalidError>
-  /** A raw Google API download (Drive media), bounded by the caller. */
+  /** A raw Google API download (Drive media), capped while the response is read. */
   readonly download: (
     provider: ProviderID,
     base: GoogleConnector.ServiceBase,
@@ -111,7 +123,8 @@ const LABELS = {
   refresh: "google_refresh_token",
 } as const
 
-const CONNECT_TIMEOUT = "5 minutes"
+const MAX_API_RESPONSE_BYTES = 1024 * 1024
+const MAX_DOWNLOAD_BYTES = 64 * 1024
 
 const layer = Layer.effect(
   Service,
@@ -121,11 +134,13 @@ const layer = Layer.effect(
     const vault = yield* Vault.Service
     const http = yield* HttpClient.HttpClient
     const scope = yield* Effect.scope
-    const runFork = Effect.runForkWith(yield* Effect.context<never>())
 
-    const pending = new Map<ProviderID, Fiber.Fiber<Status, InvalidError>>()
+    const pending = new Map<ProviderID, PendingConnect>()
     const refreshing = new Map<ProviderID, Deferred.Deferred<string, InvalidError>>()
     const accessCache = new Map<ProviderID, { readonly token: string; readonly expiresAt: number }>()
+    const generations = new Map<ProviderID, number>()
+    const disconnecting = new Set<ProviderID>()
+    const stateLock = Semaphore.makeUnsafe(1)
 
     const keyOf = (provider: ProviderID) => `connector.${provider}.state`
 
@@ -136,17 +151,22 @@ const layer = Layer.effect(
     })
 
     const writeState = (provider: ProviderID, state: StoredState) =>
-      kv.set(keyOf(provider), JSON.parse(JSON.stringify(state)) as KV.Value).pipe(
+      kv.set(
+        keyOf(provider),
+        JSON.parse(JSON.stringify(state.error ? { ...state, error: redactString(state.error) } : state)) as KV.Value,
+      ).pipe(
         Effect.andThen(
           bus.publish(Event.Updated, { provider }, { global: true }).pipe(Effect.ignore),
         ),
       )
 
+    const notify = (provider: ProviderID) => bus.publish(Event.Updated, { provider }, { global: true }).pipe(Effect.ignore)
+
     const toStatus = (provider: ProviderID, stored: StoredState | undefined): Status => ({
       provider,
       state: pending.has(provider) ? "connecting" : (stored?.state ?? "disconnected"),
       account: stored?.account,
-      error: stored?.error,
+      error: stored?.error === undefined ? undefined : redactString(stored.error),
       connectedAt: stored?.connectedAt === undefined ? undefined : DateTime.makeUnsafe(stored.connectedAt),
     })
 
@@ -180,6 +200,9 @@ const layer = Layer.effect(
     })
 
     const accessToken = Effect.fn("Connector.accessToken")(function* (provider: ProviderID) {
+      if (disconnecting.has(provider)) {
+        return yield* new InvalidError({ message: "Google is not connected. Connect it in Settings first." })
+      }
       const cached = accessCache.get(provider)
       if (cached && cached.expiresAt > Date.now() + 30_000) return cached.token
 
@@ -188,6 +211,7 @@ const layer = Layer.effect(
 
       const deferred = yield* Deferred.make<string, InvalidError>()
       refreshing.set(provider, deferred)
+      const generation = generations.get(provider) ?? 0
 
       const refresh = Effect.gen(function* () {
         const credentials = yield* credentialsOf(provider)
@@ -202,15 +226,26 @@ const layer = Layer.effect(
         if (!result.tokens.accessToken) {
           if (result.tokens.error?.includes("invalid_grant") || result.tokens.error?.includes("revoked")) {
             accessCache.delete(provider)
-            const stored = yield* readState(provider)
-            yield* writeState(provider, {
-              state: "error",
-              error: "Google access was revoked. Reconnect Google in Settings.",
-              vault: stored?.vault,
-            })
-            return yield* new InvalidError({ message: "Google access was revoked. Reconnect Google in Settings." })
+            return yield* stateLock.withPermit(
+              Effect.gen(function* () {
+                if (generation !== (generations.get(provider) ?? 0) || disconnecting.has(provider)) {
+                  return yield* new InvalidError({ message: "Google is not connected. Connect it in Settings first." })
+                }
+                const stored = yield* readState(provider)
+                yield* writeState(provider, {
+                  state: "error",
+                  error: "Google access was revoked. Reconnect Google in Settings.",
+                  vault: stored?.vault,
+                })
+                return yield* new InvalidError({ message: "Google access was revoked. Reconnect Google in Settings." })
+              }),
+            )
           }
           return yield* new InvalidError({ message: result.tokens.error ?? "Google token refresh failed" })
+        }
+
+        if (generation !== (generations.get(provider) ?? 0) || disconnecting.has(provider)) {
+          return yield* new InvalidError({ message: "Google is not connected. Connect it in Settings first." })
         }
 
         const token = result.tokens.accessToken
@@ -225,7 +260,7 @@ const layer = Layer.effect(
       return yield* Effect.uninterruptibleMask((restore) =>
         Effect.gen(function* () {
           const result = yield* Effect.exit(restore(refresh))
-          refreshing.delete(provider)
+          if (refreshing.get(provider) === deferred) refreshing.delete(provider)
           yield* Exit.isSuccess(result)
             ? Deferred.succeed(deferred, result.value)
             : Deferred.failCause(deferred, result.cause)
@@ -235,6 +270,21 @@ const layer = Layer.effect(
     })
 
     const beginConnect = Effect.fn("Connector.beginConnect")(function* (provider: ProviderID, input: ConnectInput) {
+      if (disconnecting.has(provider))
+        return yield* new InvalidError({ message: "Google is disconnecting. Try again when it finishes." })
+
+      if (input.redirectURL !== undefined) {
+        const redirectURL = input.redirectURL
+        const flow = pending.get(provider)
+        const authorization = flow?.authorization
+        if (!authorization)
+          return yield* new InvalidError({ message: "There is no Google sign-in waiting for a redirect URL" })
+        return yield* authorization.acceptRedirect(redirectURL).pipe(
+          Effect.mapError((error) => new InvalidError({ message: error.message })),
+          Effect.as({ authUrl: authorization.authUrl }),
+        )
+      }
+
       if (pending.has(provider)) return yield* new InvalidError({ message: "A Google sign-in is already in progress" })
       const credentials = GoogleConnector.parseClientCredentials(input)
       if (!credentials) {
@@ -243,185 +293,215 @@ const layer = Layer.effect(
         })
       }
 
-      const idEntry = yield* vault
-        .put({ label: LABELS.clientID, provider, value: credentials.clientID })
-        .pipe(Effect.mapError((error) => new InvalidError({ message: error.message })))
-      const secretEntry = yield* vault
-        .put({ label: LABELS.clientSecret, provider, value: credentials.clientSecret })
-        .pipe(Effect.mapError((error) => new InvalidError({ message: error.message })))
+      const ready = yield* Deferred.make<string, InvalidError>()
+      const started = yield* Deferred.make<void>()
+      const flow: PendingConnect = { ready, started, created: [] }
+      pending.set(provider, flow)
+      generations.set(provider, (generations.get(provider) ?? 0) + 1)
+      accessCache.delete(provider)
 
-      const prior = yield* readState(provider)
-      yield* writeState(provider, {
-        state: "connecting",
-        vault: { clientID: idEntry.id, clientSecret: secretEntry.id, refresh: prior?.vault?.refresh },
-      })
+      const run = Effect.gen(function* () {
+        flow.prior = yield* readState(provider)
+        flow.priorLoaded = true
 
-      const pkce = yield* OauthLoopback.pkce()
-      const oauthState = randomBytes(16).toString("hex")
-      const codeDeferred = yield* Deferred.make<string, Error>()
-      const ready = yield* Deferred.make<string, Error>()
-      let responseRef: import("node:http").ServerResponse | undefined
+        const clientID = Vault.ID.create()
+        flow.created.push(clientID)
+        const idEntry = yield* vault
+          .put({ id: clientID, label: LABELS.clientID, provider, value: credentials.clientID })
+          .pipe(Effect.mapError((error) => new InvalidError({ message: error.message })))
+        const clientSecret = Vault.ID.create()
+        flow.created.push(clientSecret)
+        const secretEntry = yield* vault
+          .put({ id: clientSecret, label: LABELS.clientSecret, provider, value: credentials.clientSecret })
+          .pipe(Effect.mapError((error) => new InvalidError({ message: error.message })))
 
-      const flow = Effect.gen(function* () {
-        const { port } = yield* OauthLoopback.listenLoopback({
-          port: 0,
-          closeConnections: true,
-          handler: (request, response) => {
-            const url = new URL(request.url ?? "/", "http://127.0.0.1")
-            if (url.pathname !== "/callback") {
-              response.writeHead(404).end()
-              return
-            }
-            responseRef = response
-            const params = url.searchParams
-            if (params.get("state") !== oauthState) {
-              runFork(Deferred.fail(codeDeferred, new Error("Sign-in state mismatch — try connecting again")))
-              return
-            }
-            const error = params.get("error_description") ?? params.get("error")
-            const code = params.get("code")
-            if (error || !code) {
-              runFork(Deferred.fail(codeDeferred, new Error(error ?? "Google sign-in was cancelled")))
-              return
-            }
-            runFork(Deferred.succeed(codeDeferred, code))
-          },
+        yield* writeState(provider, {
+          state: "connecting",
+          vault: { clientID: idEntry.id, clientSecret: secretEntry.id, refresh: flow.prior?.vault?.refresh },
         })
-        const redirectURI = `http://127.0.0.1:${port}/callback`
-        const authUrl = GoogleConnector.buildAuthURL({
+
+        const authorization = yield* OAuthDesktopConnector.begin(GoogleConnector.OAUTH_PROVIDER, {
           clientID: credentials.clientID,
-          redirectURI,
-          state: oauthState,
-          challenge: pkce.challenge,
         })
-        yield* Deferred.succeed(ready, authUrl)
+        flow.authorization = authorization
+        yield* Deferred.succeed(flow.ready, authorization.authUrl)
 
-        const code = yield* Deferred.await(codeDeferred).pipe(
-          Effect.timeoutOrElse({
-            duration: CONNECT_TIMEOUT,
-            orElse: () => Effect.fail(new Error("Google sign-in timed out. Try connecting again.")),
-          }),
-        )
+        const code = yield* authorization.code
 
         const result = yield* GoogleConnector.exchangeCode(http, {
           code,
-          verifier: pkce.verifier,
+          verifier: authorization.verifier,
           credentials,
-          redirectURI,
+          redirectURI: authorization.redirectURI,
         }).pipe(Effect.mapError(() => new InvalidError({ message: "Couldn't reach Google. Check your connection and try again." })))
 
-        if (!result.tokens.accessToken) {
+        const accessToken = result.tokens.accessToken
+        if (!accessToken) {
           return yield* new InvalidError({ message: result.tokens.error ?? "Google sign-in failed" })
         }
-        if (!result.tokens.refreshToken && !prior?.vault?.refresh) {
+        if (!result.tokens.refreshToken && !flow.prior?.vault?.refresh) {
           return yield* new InvalidError({
             message: "Google did not return a refresh token. Revoke Photon's access at myaccount.google.com/permissions and try again.",
           })
         }
 
-        let refreshID = prior?.vault?.refresh
+        let refreshID = flow.prior?.vault?.refresh
         if (result.tokens.refreshToken) {
+          const refreshIDNew = Vault.ID.create()
+          flow.created.push(refreshIDNew)
           const refreshEntry = yield* vault
-            .put({ label: LABELS.refresh, provider, value: result.tokens.refreshToken })
+            .put({ id: refreshIDNew, label: LABELS.refresh, provider, value: result.tokens.refreshToken })
             .pipe(Effect.mapError((error) => new InvalidError({ message: error.message })))
           refreshID = refreshEntry.id
         }
 
-        accessCache.set(provider, {
-          token: result.tokens.accessToken,
-          expiresAt: Date.now() + (result.tokens.expiresIn ?? 3600) * 1000,
-        })
-
         const account =
-          (yield* GoogleConnector.fetchAccountEmail(http, result.tokens.accessToken).pipe(Effect.orElseSucceed(() => undefined))) ??
+          (yield* GoogleConnector.fetchAccountEmail(http, accessToken).pipe(Effect.orElseSucceed(() => undefined))) ??
           GoogleConnector.decodeIdTokenEmail(result.tokens.idToken)
 
-        yield* writeState(provider, {
-          state: "connected",
-          account,
-          connectedAt: Date.now(),
-          vault: { clientID: idEntry.id, clientSecret: secretEntry.id, refresh: refreshID },
-        })
-        yield* OauthLoopback.answer(responseRef, "Google")
-        pending.delete(provider)
+        yield* Effect.uninterruptible(
+          Effect.gen(function* () {
+            yield* writeState(provider, {
+              state: "connected",
+              account,
+              connectedAt: Date.now(),
+              vault: { clientID: idEntry.id, clientSecret: secretEntry.id, refresh: refreshID },
+            })
+            accessCache.set(provider, {
+              token: accessToken,
+              expiresAt: Date.now() + (result.tokens.expiresIn ?? 3600) * 1000,
+            })
+            flow.created.length = 0
+            pending.delete(provider)
+            yield* notify(provider)
+            yield* authorization.answer()
+          }),
+        )
 
         return toStatus(provider, yield* readState(provider))
       })
 
-      const guarded = flow.pipe(
+      const cleanup = Effect.suspend(() =>
+        Effect.forEach(flow.created, (id) => vault.remove(id).pipe(Effect.ignore)).pipe(Effect.asVoid),
+      )
+      const guarded = run.pipe(
         Effect.catch((error) =>
           Effect.gen(function* () {
-            const message = error instanceof Error ? error.message : String(error)
-            yield* writeState(provider, {
-              state: "error",
-              error: message,
-              vault: { clientID: idEntry.id, clientSecret: secretEntry.id, refresh: prior?.vault?.refresh },
+            const failure = new InvalidError({
+              message: redactString(error instanceof Error ? error.message : String(error)),
             })
-            yield* OauthLoopback.answer(responseRef, "Google", message)
-            pending.delete(provider)
-            return yield* new InvalidError({ message })
+            if (pending.get(provider) === flow) {
+              yield* Effect.uninterruptible(
+                Effect.gen(function* () {
+                  yield* cleanup
+                  if (flow.priorLoaded)
+                    yield* writeState(provider, {
+                      state: "error",
+                      error: failure.message,
+                      vault: flow.prior?.vault,
+                    })
+                  pending.delete(provider)
+                  yield* notify(provider)
+                  yield* Deferred.fail(flow.ready, failure)
+                  if (flow.authorization) yield* flow.authorization.answer(failure.message)
+                }),
+              )
+            } else {
+              yield* cleanup
+            }
+            return yield* failure
           }),
         ),
         Effect.onInterrupt(() =>
-          Effect.gen(function* () {
-            pending.delete(provider)
-            const current = yield* readState(provider)
-            if (current?.state === "connecting") {
-              yield* writeState(provider, { state: "disconnected", vault: current.vault })
-            }
-          }),
+          Effect.uninterruptible(
+            Effect.gen(function* () {
+              yield* cleanup
+              if (pending.get(provider) !== flow) return
+              if (flow.priorLoaded) {
+                if (flow.prior) yield* writeState(provider, flow.prior)
+                else yield* kv.remove(keyOf(provider))
+              }
+              pending.delete(provider)
+              yield* notify(provider)
+              yield* Deferred.fail(flow.ready, new InvalidError({ message: "Google sign-in was cancelled" }))
+              if (flow.authorization) yield* flow.authorization.answer("Google sign-in was cancelled")
+            }),
+          ),
         ),
       )
 
       const fiber = yield* Effect.forkIn(Effect.scoped(guarded), scope)
-      pending.set(provider, fiber as Fiber.Fiber<Status, InvalidError>)
+      flow.fiber = fiber as Fiber.Fiber<Status, InvalidError>
+      yield* Deferred.succeed(flow.started, undefined)
+      if (flow.cancelled) yield* Fiber.interrupt(flow.fiber)
 
-      const authUrl = yield* Deferred.await(ready).pipe(
+      const interruptFlow = () => (flow.fiber ? Fiber.interrupt(flow.fiber) : Effect.void)
+      const authUrl = yield* Deferred.await(flow.ready).pipe(
         Effect.timeoutOrElse({
           duration: "15 seconds",
           orElse: () => Effect.fail(new InvalidError({ message: "Couldn't start Google sign-in" })),
         }),
-        Effect.mapError((error) => (error instanceof InvalidError ? error : new InvalidError({ message: error.message }))),
+        Effect.onError(interruptFlow),
+        Effect.onInterrupt(interruptFlow),
       )
 
       return { authUrl }
     })
 
     const cancelConnect = Effect.fn("Connector.cancelConnect")(function* (provider: ProviderID) {
-      const fiber = pending.get(provider)
-      if (!fiber) return
-      yield* Fiber.interrupt(fiber)
-      pending.delete(provider)
+      const flow = pending.get(provider)
+      if (!flow) return
+      if (!flow.fiber) {
+        flow.cancelled = true
+        yield* Deferred.await(flow.started)
+      }
+      if (flow.fiber) yield* Fiber.interrupt(flow.fiber)
     })
 
     const disconnect = Effect.fn("Connector.disconnect")(function* (provider: ProviderID) {
-      yield* cancelConnect(provider)
+      if (disconnecting.has(provider)) return
 
-      const stored = yield* readState(provider)
-      const refresh = yield* vaultResolve(stored?.vault?.refresh)
-      if (refresh !== undefined) yield* GoogleConnector.revokeToken(http, refresh)
+      yield* Effect.gen(function* () {
+        disconnecting.add(provider)
+        generations.set(provider, (generations.get(provider) ?? 0) + 1)
+        accessCache.delete(provider)
+        const inflight = refreshing.get(provider)
+        if (inflight) {
+          refreshing.delete(provider)
+          yield* Deferred.fail(inflight, new InvalidError({ message: "Google is not connected. Connect it in Settings first." }))
+        }
 
-      const ids = [stored?.vault?.clientID, stored?.vault?.clientSecret, stored?.vault?.refresh].filter(
-        (id): id is string => id !== undefined,
-      )
-      // Fall back to label lookup for entries written before their ids were recorded.
-      const listed = yield* vault.list()
-      for (const entry of listed) {
-        if (entry.provider === provider && !ids.includes(entry.id)) ids.push(entry.id)
-      }
-      for (const id of ids) {
-        yield* vault.remove(id as Vault.ID).pipe(Effect.ignore)
-      }
+        yield* cancelConnect(provider)
 
-      accessCache.delete(provider)
-      yield* kv.remove(keyOf(provider))
-      yield* bus.publish(Event.Updated, { provider }, { global: true }).pipe(Effect.ignore)
+        const stored = yield* stateLock.withPermit(readState(provider))
+        const refresh = yield* vaultResolve(stored?.vault?.refresh)
+        if (refresh !== undefined) yield* GoogleConnector.revokeToken(http, refresh)
+
+        const ids = [stored?.vault?.clientID, stored?.vault?.clientSecret, stored?.vault?.refresh].filter(
+          (id): id is string => id !== undefined,
+        )
+        // Fall back to label lookup for entries written before their ids were recorded.
+        const listed = yield* vault.list()
+        for (const entry of listed) {
+          if (entry.provider === provider && !ids.includes(entry.id)) ids.push(entry.id)
+        }
+        for (const id of ids) {
+          yield* vault.remove(id as Vault.ID).pipe(Effect.ignore)
+        }
+
+        yield* stateLock.withPermit(
+          Effect.gen(function* () {
+            yield* kv.remove(keyOf(provider))
+            yield* notify(provider)
+          }),
+        )
+      }).pipe(Effect.ensuring(Effect.sync(() => void disconnecting.delete(provider))))
     })
 
     const health = Effect.fn("Connector.health")(function* (provider: ProviderID) {
       const stored = yield* readState(provider)
       if (!stored || stored.state !== "connected") {
-        return { provider, ok: false, error: stored?.error ?? "Not connected" } satisfies Health
+        return { provider, ok: false, error: stored?.error ? redactString(stored.error) : "Not connected" } satisfies Health
       }
       const token = yield* Effect.exit(accessToken(provider))
       if (Exit.isFailure(token)) {
@@ -472,7 +552,14 @@ const layer = Layer.effect(
         token = yield* accessToken(provider)
         response = yield* attempt(token)
       }
-      const text = yield* response.text.pipe(Effect.orElseSucceed(() => ""))
+      const text = yield* collectBoundedResponseBody(
+        response,
+        MAX_API_RESPONSE_BYTES,
+        () => new Error("Google API response exceeded its size limit"),
+      ).pipe(
+        Effect.map((bytes) => new TextDecoder().decode(bytes)),
+        Effect.mapError(() => new InvalidError({ message: `Google API response exceeded ${MAX_API_RESPONSE_BYTES} bytes` })),
+      )
       if (response.status >= 400) {
         let message = text.slice(0, 300)
         try {
@@ -512,9 +599,12 @@ const layer = Layer.effect(
         return yield* new InvalidError({ message: `Google API download failed (${response.status})` })
       }
 
-      return yield* response.arrayBuffer.pipe(
-        Effect.map((buffer) => new Uint8Array(buffer)),
-        Effect.mapError(() => new InvalidError({ message: "Google download could not be read" })),
+      return yield* collectBoundedResponseBody(
+        response,
+        MAX_DOWNLOAD_BYTES,
+        () => new Error("Google download exceeded its size limit"),
+      ).pipe(
+        Effect.mapError(() => new InvalidError({ message: `Google download exceeded ${MAX_DOWNLOAD_BYTES} bytes` })),
       )
     })
 
@@ -557,7 +647,14 @@ const layer = Layer.effect(
         token = yield* accessToken(provider)
         response = yield* attempt(token)
       }
-      const text = yield* response.text.pipe(Effect.orElseSucceed(() => ""))
+      const text = yield* collectBoundedResponseBody(
+        response,
+        MAX_API_RESPONSE_BYTES,
+        () => new Error("Google API response exceeded its size limit"),
+      ).pipe(
+        Effect.map((bytes) => new TextDecoder().decode(bytes)),
+        Effect.mapError(() => new InvalidError({ message: `Google API response exceeded ${MAX_API_RESPONSE_BYTES} bytes` })),
+      )
       if (response.status >= 400) {
         return yield* new InvalidError({ message: `Google API upload failed (${response.status}): ${text.slice(0, 300)}` })
       }

@@ -22,6 +22,7 @@ import { SessionSchema } from "./session/schema.js"
 import { SessionStore } from "./session/store.js"
 import { PermissionPolicy } from "./permission/policy.js"
 import { PermissionSaved } from "./permission/saved.js"
+import { GoogleConnector } from "./connector/google.js"
 import { PluginHooks } from "./plugin/hooks.js"
 
 export * as Policy from "./permission/policy.js"
@@ -263,15 +264,22 @@ const layer = Layer.effect(
       const base = yield* configured(input.sessionID, input.agent)
       if (PermissionPolicy.evaluateAll(base, input.action, input.resources, options) === "deny")
         return { effect: "deny" as const, policy: base }
+      const approval = GoogleConnector.WRITE_TOOLS.some((action) => action === input.action)
+        ? PermissionPolicy.override(base, [{ action: input.action, resource: "*", effect: "ask" }])
+        : base
       // Automation run sessions are unattended: shell is always denied there, and any
       // other ask is denied below instead of parking as an unanswerable prompt.
       const runSession = Automation.isRunSession(input.sessionID) || Bot.isDelegateSession(input.sessionID)
       if (runSession && input.action === "shell")
         return { effect: "deny" as const, policy: base, message: "Shell commands are not available in unattended runs" }
+      if (runSession && GoogleConnector.WRITE_TOOLS.some((action) => action === input.action))
+        return { effect: "deny" as const, policy: base, message: "Google writes are not available in unattended runs" }
       const policy = ManagedPolicy.toolPolicy(statements, input, options)
       if (policy?.effect === "deny") return { effect: "deny" as const, message: policy.message, policy: base }
       const saveDenied = ManagedPolicy.saveDenied(statements, input, options)
-      const effective = saveDenied ? base : PermissionPolicy.fallback(base, yield* savedPolicy(yield* botIDOf(input.sessionID)))
+      const effective = saveDenied
+        ? approval
+        : PermissionPolicy.fallback(approval, yield* savedPolicy(yield* botIDOf(input.sessionID)))
       const effect = PermissionPolicy.evaluateAll(effective, input.action, input.resources, options)
       const event = yield* hooks.trigger("permission", "evaluate", {
         sessionID: input.sessionID,

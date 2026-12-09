@@ -68,7 +68,7 @@ interface Captured {
   prompted?: unknown
 }
 
-function harness(captured: Captured) {
+function harness(captured: Captured, targetBusy = false) {
   const bots = {
     get: (id: Bot.ID) =>
       Effect.sync(() => {
@@ -112,7 +112,7 @@ function harness(captured: Captured) {
         captured.prompt = input
         return {} as never
       }),
-    active: Effect.succeed(new Set<SessionSchema.ID>()),
+    active: Effect.succeed(new Set<SessionSchema.ID>(targetBusy ? [targetPinnedID] : [])),
     messages: () => Effect.succeed([]),
     revert: {} as never,
   })
@@ -134,9 +134,9 @@ function harness(captured: Captured) {
 
 const it = testEffect(AppNodeBuilder.build(Tool.node, toolNodeReplacements()))
 
-const setup = (captured: Captured) =>
+const setup = (captured: Captured, targetBusy = false) =>
   Effect.gen(function* () {
-    const fake = harness(captured)
+    const fake = harness(captured, targetBusy)
     yield* registerToolPlugin(DelegateTools.Plugin, { event: { subscribe: () => Stream.never } }).pipe(
       Effect.provide(permissionLayer({ assert: () => Effect.void, assertNotDenied: () => Effect.void })),
       Effect.provideService(Bot.Service, fake.bots as unknown as Bot.Interface),
@@ -191,6 +191,28 @@ describe("DelegateTools", () => {
       expect(captured.recovery?.toBotID).toBe(researchID)
       expect(captured.recorded?.toBotID).toBe(researchID)
       expect(captured.recorded?.description).toBe("Compare pricing")
+    }),
+  )
+
+  it.effect("queues a delegation until the target bot's pinned conversation is idle", () =>
+    Effect.gen(function* () {
+      const captured: Captured = {}
+      const registry = yield* setup(captured, true)
+      const result = yield* executeTool(registry, {
+        sessionID: parentID,
+        ...toolIdentity,
+        call: {
+          type: "tool-call",
+          id: "call-delegate-busy",
+          name: "delegate",
+          input: { bot: researchID, description: "Compare pricing", prompt: "Compare A, B and C" },
+        },
+      })
+
+      expect(result.status).toBe("completed")
+      expect(captured.prompt?.resume).toBe(false)
+      expect(captured.recovery?.waitForSessionID).toBe(targetPinnedID)
+      expect(captured.recovery?.childSessionID).toBe(captured.create?.id)
     }),
   )
 

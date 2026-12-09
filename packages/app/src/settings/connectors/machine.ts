@@ -8,7 +8,16 @@ export interface ConnectorStatusView {
 export type ConnectorsState =
   | { status: "loading"; attempt: number }
   | { status: "disconnected"; error?: string }
-  | { status: "connecting"; attempt: number; authUrl?: string }
+  | {
+      status: "connecting"
+      attempt: number
+      authUrl?: string
+      redirect:
+        | { status: "idle" }
+        | { status: "submitting" }
+        | { status: "accepted" }
+        | { status: "error"; message: string }
+    }
   | {
       status: "connected"
       attempt: number
@@ -26,6 +35,9 @@ export type ConnectorsEvent =
   | { type: "submit"; attempt: number }
   | { type: "started"; attempt: number; authUrl: string }
   | { type: "connectFailed"; attempt: number; message: string }
+  | { type: "redirectSubmit"; attempt: number; url: string }
+  | { type: "redirectAccepted"; attempt: number }
+  | { type: "redirectFailed"; attempt: number; message: string }
   | { type: "cancel" }
   | { type: "updated" }
   | { type: "healthSubmit"; attempt: number }
@@ -38,6 +50,7 @@ export type ConnectorsEvent =
 export type ConnectorsEffect =
   | { type: "status.fetch" }
   | { type: "connect.begin"; attempt: number }
+  | { type: "connect.complete"; attempt: number; url: string }
   | { type: "browser.open"; url: string }
   | { type: "connect.cancel" }
   | { type: "health.check"; attempt: number }
@@ -65,7 +78,7 @@ const fromStatus = (status: ConnectorStatusView, attempt: number): ConnectorsSta
       return connected(status, attempt)
 
     case "connecting":
-      return { status: "connecting", attempt }
+      return { status: "connecting", attempt, redirect: { status: "idle" } }
 
     case "error":
       return { status: "disconnected", error: status.error ?? "error" }
@@ -81,8 +94,12 @@ export function transition(state: ConnectorsState, event: ConnectorsEvent): Conn
       return { state, effects: [{ type: "status.fetch" }] }
 
     case "loaded": {
-      // A sign-in is already running in the daemon: only its outcome may replace the waiting phase.
-      if (state.status === "connecting" && event.status.state === "disconnected") return { state, effects: [] }
+      // A sign-in is already running in the daemon: status refreshes must not discard its local callback URL or form.
+      if (
+        state.status === "connecting" &&
+        (event.status.state === "disconnected" || event.status.state === "connecting")
+      )
+        return { state, effects: [] }
 
       return { state: fromStatus(event.status, "attempt" in state ? state.attempt : 1), effects: [] }
     }
@@ -94,13 +111,16 @@ export function transition(state: ConnectorsState, event: ConnectorsEvent): Conn
 
     case "submit":
       return state.status === "disconnected" || state.status === "error"
-        ? { state: { status: "connecting", attempt: event.attempt }, effects: [{ type: "connect.begin", attempt: event.attempt }] }
+        ? {
+            state: { status: "connecting", attempt: event.attempt, redirect: { status: "idle" } },
+            effects: [{ type: "connect.begin", attempt: event.attempt }],
+          }
         : { state, effects: [] }
 
     case "started":
       return state.status === "connecting" && state.attempt === event.attempt
         ? {
-            state: { status: "connecting", attempt: event.attempt, authUrl: event.authUrl },
+            state: { status: "connecting", attempt: event.attempt, authUrl: event.authUrl, redirect: { status: "idle" } },
             effects: [{ type: "browser.open", url: event.authUrl }],
           }
         : { state, effects: [] }
@@ -108,6 +128,32 @@ export function transition(state: ConnectorsState, event: ConnectorsEvent): Conn
     case "connectFailed":
       return state.status === "connecting" && state.attempt === event.attempt
         ? { state: { status: "disconnected", error: event.message }, effects: [] }
+        : { state, effects: [] }
+
+    case "redirectSubmit":
+      return state.status === "connecting" &&
+        state.attempt === event.attempt &&
+        state.authUrl !== undefined &&
+        event.url.length > 0 &&
+        state.redirect.status !== "submitting"
+        ? {
+            state: { ...state, redirect: { status: "submitting" } },
+            effects: [{ type: "connect.complete", attempt: event.attempt, url: event.url }],
+          }
+        : { state, effects: [] }
+
+    case "redirectAccepted":
+      return state.status === "connecting" &&
+        state.attempt === event.attempt &&
+        state.redirect.status === "submitting"
+        ? { state: { ...state, redirect: { status: "accepted" } }, effects: [] }
+        : { state, effects: [] }
+
+    case "redirectFailed":
+      return state.status === "connecting" &&
+        state.attempt === event.attempt &&
+        state.redirect.status === "submitting"
+        ? { state: { ...state, redirect: { status: "error", message: event.message } }, effects: [] }
         : { state, effects: [] }
 
     case "cancel":

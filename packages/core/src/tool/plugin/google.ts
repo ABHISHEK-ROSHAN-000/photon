@@ -5,29 +5,27 @@ import type { Context } from "@opencode/plugin/effect/plugin"
 import { Effect, Schema } from "effect"
 import { Tool } from "@opencode/schema/tool"
 import { Connector } from "../../connector.js"
+import { GoogleConnector } from "../../connector/google.js"
 import { Permission } from "../../permission.js"
+import { redactString } from "@opencode/util/redact"
 
 /** Read tools a reader-preset bot may use (mirrored in bot.ts READER_TOOLS). */
 export const READ_TOOLS = ["gmail_search", "gmail_read", "calendar_list", "calendar_events", "drive_search", "drive_read"] as const
 /** Write/send tools: always ask first; reader bots never see them. */
-export const WRITE_TOOLS = [
-  "gmail_draft",
-  "gmail_send",
-  "gmail_reply",
-  "gmail_modify",
-  "calendar_create",
-  "calendar_delete",
-  "drive_upload",
-  "drive_download",
-  "drive_create_folder",
-  "drive_share",
-  "drive_delete",
-] as const
+export const WRITE_TOOLS = GoogleConnector.WRITE_TOOLS
 
 const PROVIDER = Connector.ProviderID.make("google")
 const MAX_TEXT = 8000
 
 const Output = Schema.Struct({ message: Schema.String, data: Schema.Json })
+
+const redact = (value: Schema.Json): Schema.Json => {
+  if (typeof value === "string") return redactString(value)
+  if (Array.isArray(value)) return value.map(redact)
+  if (typeof value === "object" && value !== null)
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [redactString(key), redact(item)]))
+  return value
+}
 
 const data = (value: Schema.Json | undefined): Record<string, Schema.Json> =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, Schema.Json>) : {}
@@ -97,7 +95,7 @@ export const Plugin = {
     const permission = yield* Permission.Service
 
     const failure = (error: unknown) =>
-      new ToolFailure({ message: error instanceof Error ? error.message : String(error) })
+      new ToolFailure({ message: redactString(error instanceof Error ? error.message : String(error)) })
 
     const call = (base: "gmail" | "calendar" | "drive", method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: Schema.Json) =>
       connector.call(PROVIDER, base, method, path, body).pipe(Effect.mapError(failure))
@@ -128,7 +126,10 @@ export const Plugin = {
           execute: (raw: any, context: Ctx) =>
             Effect.gen(function* () {
               const result = yield* execute(raw as never, context)
-              return { output: { message: result.message, data: result.data }, content: result.content }
+              return {
+                output: { message: redactString(result.message), data: redact(result.data) },
+                content: redactString(result.content),
+              }
             }).pipe(Effect.mapError((error) => (error instanceof ToolFailure ? error : failure(error)))),
         })
       }

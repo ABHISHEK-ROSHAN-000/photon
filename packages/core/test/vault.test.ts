@@ -2,7 +2,7 @@ import { describe, expect } from "bun:test"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { eq } from "drizzle-orm"
-import { Effect } from "effect"
+import { Cause, Effect, Layer } from "effect"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Bus } from "@opencode/core/bus"
 import { Database } from "@opencode/core/database/database"
@@ -12,6 +12,7 @@ import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
 import { redactString } from "@opencode/util/redact"
 import { testEffect } from "./lib/effect"
+import { tmpdirScoped } from "./fixture/tmpdir"
 
 const layer = AppNodeBuilder.build(
   LayerNode.group([Database.node, Bus.node, Global.node, Vault.node]),
@@ -63,6 +64,33 @@ describe("Vault service", () => {
       const global = yield* Global.Service
       const keyFile = yield* Effect.promise(() => fs.readFile(path.join(global.state, "vault", "key.json"), "utf8"))
       expect(keyFile).not.toContain(SECRET)
+      expect((JSON.parse(keyFile) as Record<string, unknown>).wrapped).toBe(process.platform === "win32" ? "dpapi" : "file")
+    }),
+  )
+
+  it.effect("fails startup when the vault key cannot be read instead of silently creating a replacement", () =>
+    Effect.gen(function* () {
+      const directory = (yield* tmpdirScoped("opencode-vault-key-")).path
+      const global = Global.make({
+        home: directory,
+        data: path.join(directory, "data"),
+        cache: path.join(directory, "cache"),
+        config: path.join(directory, "config"),
+        state: path.join(directory, "state"),
+        tmp: path.join(directory, "tmp"),
+        bin: path.join(directory, "bin"),
+        log: path.join(directory, "log"),
+        repos: path.join(directory, "repos"),
+      })
+      yield* Effect.promise(() => fs.mkdir(path.join(global.state, "vault", "key.json"), { recursive: true }))
+      const isolated = AppNodeBuilder.build(
+        LayerNode.group([Database.node, Bus.node, Global.node, Vault.node]),
+        [Bus.node.replace(Bus.configured({ persist: true })), Global.node.replace(Layer.succeed(Global.Service, Global.Service.of(global)))],
+      )
+      const result = yield* Layer.build(Layer.fresh(isolated)).pipe(Effect.exit)
+
+      expect(result._tag).toBe("Failure")
+      if (result._tag === "Failure") expect(Cause.pretty(result.cause)).toContain("Vault key could not be read")
     }),
   )
 

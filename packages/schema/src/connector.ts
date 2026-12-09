@@ -35,6 +35,9 @@ export const ConnectInput = Schema.Struct({
   }),
   clientID: Schema.String.pipe(optional),
   clientSecret: Schema.String.pipe(optional),
+  redirectURL: Schema.String.pipe(optional).annotate({
+    description: "Full Google OAuth redirect URL copied from the browser when the loopback callback cannot reach this daemon.",
+  }),
 }).annotate({ identifier: "Connector.ConnectInput" })
 export interface ConnectInput extends Schema.Schema.Type<typeof ConnectInput> {}
 

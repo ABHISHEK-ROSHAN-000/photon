@@ -37,7 +37,7 @@ describe("connectors machine", () => {
     const disconnected = replay([{ type: "loaded", status: { state: "disconnected" } }])
     const submitted = replay([{ type: "submit", attempt: 2 }], disconnected.state)
 
-    expect(submitted.state).toEqual({ status: "connecting", attempt: 2 })
+    expect(submitted.state).toEqual({ status: "connecting", attempt: 2, redirect: { status: "idle" } })
     expect(submitted.effects).toEqual([{ type: "connect.begin", attempt: 2 }])
 
     const started = replay([{ type: "started", attempt: 2, authUrl: "https://accounts.google.com/x" }], submitted.state)
@@ -50,21 +50,67 @@ describe("connectors machine", () => {
     expect(stale.effects).toEqual([])
   })
 
-  test("while connecting, a disconnected snapshot never clobbers the waiting phase", () => {
+  test("status refreshes while connecting preserve the sign-in URL and pasted redirect form", () => {
     const connecting = replay([
       { type: "loaded", status: { state: "disconnected" } },
       { type: "submit", attempt: 2 },
     ])
 
-    const ignored = transition(connecting.state, { type: "loaded", status: { state: "disconnected" } })
-    expect(ignored.state).toBe(connecting.state)
+    const started = transition(connecting.state, {
+      type: "started",
+      attempt: 2,
+      authUrl: "https://accounts.google.com/x",
+    }).state
 
-    const done = transition(connecting.state, {
+    const ignored = transition(started, { type: "loaded", status: { state: "connecting" } })
+    expect(ignored.state).toBe(started)
+
+    const done = transition(started, {
       type: "loaded",
       status: { state: "connected", account: "you@example.com" },
     })
 
     expect(done.state.status).toBe("connected")
+  })
+
+  test("submits a pasted redirect and ignores stale completion after cancel", () => {
+    const connecting = replay([
+      { type: "loaded", status: { state: "disconnected" } },
+      { type: "submit", attempt: 2 },
+      { type: "started", attempt: 2, authUrl: "https://accounts.google.com/x" },
+    ]).state
+
+    const submitting = transition(connecting, {
+      type: "redirectSubmit",
+      attempt: 2,
+      url: "http://127.0.0.1:1234/callback?code=abc&state=xyz",
+    })
+
+    expect(submitting.state).toMatchObject({ status: "connecting", redirect: { status: "submitting" } })
+    expect(submitting.effects).toEqual([
+      { type: "connect.complete", attempt: 2, url: "http://127.0.0.1:1234/callback?code=abc&state=xyz" },
+    ])
+
+    const staleAccepted = transition(submitting.state, { type: "redirectAccepted", attempt: 1 })
+    expect(staleAccepted.state).toBe(submitting.state)
+
+    const accepted = transition(submitting.state, { type: "redirectAccepted", attempt: 2 })
+    expect(accepted.state).toMatchObject({ status: "connecting", redirect: { status: "accepted" } })
+
+    const failed = transition(submitting.state, { type: "redirectFailed", attempt: 2, message: "Wrong state" })
+    expect(failed.state).toMatchObject({ status: "connecting", redirect: { status: "error", message: "Wrong state" } })
+
+    const retry = transition(failed.state, {
+      type: "redirectSubmit",
+      attempt: 2,
+      url: "http://127.0.0.1:1234/callback?code=abc&state=xyz",
+    })
+
+    const cancelled = transition(retry.state, { type: "cancel" })
+    const stale = transition(cancelled.state, { type: "redirectAccepted", attempt: 2 })
+
+    expect(cancelled.state).toEqual({ status: "disconnected" })
+    expect(stale.state).toBe(cancelled.state)
   })
 
   test("cancel returns to disconnected and asks the daemon to stop the sign-in", () => {

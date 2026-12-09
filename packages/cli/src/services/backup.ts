@@ -1,8 +1,9 @@
 import { Database } from "bun:sqlite"
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { createReadStream } from "node:fs"
 import * as fs from "node:fs/promises"
 import path from "node:path"
+import { ServerGuard } from "./server-guard"
 
 export interface BackupDirs {
   /** Product root (parent of data/config/state; holds agents/ and memory/). */
@@ -114,17 +115,44 @@ export async function createBackup(dirs: BackupDirs, target: string): Promise<Ba
 
 export async function readManifest(dir: string): Promise<BackupManifest> {
   const text = await Bun.file(path.join(dir, MANIFEST)).text()
-  const parsed = JSON.parse(text) as BackupManifest
+  const parsed: unknown = JSON.parse(text)
+  if (typeof parsed !== "object" || parsed === null || !("format" in parsed) || !("files" in parsed))
+    throw new Error(`Not a Photon backup (bad manifest): ${dir}`)
   if (parsed.format !== 1 || !Array.isArray(parsed.files)) throw new Error(`Not a Photon backup (bad manifest): ${dir}`)
+  if (
+    parsed.files.some(
+      (file) =>
+        typeof file !== "object" ||
+        file === null ||
+        !("path" in file) ||
+        typeof file.path !== "string" ||
+        !("size" in file) ||
+        typeof file.size !== "number" ||
+        !("sha256" in file) ||
+        typeof file.sha256 !== "string",
+    )
+  ) {
+    throw new Error(`Not a Photon backup (bad manifest): ${dir}`)
+  }
 
-  return parsed
+  return parsed as BackupManifest
 }
 
 export async function verifyBackup(dir: string): Promise<{ ok: boolean; errors: string[]; files: number }> {
   const manifest = await readManifest(dir)
   const errors: string[] = []
+  const listed = new Set<string>()
 
   for (const file of manifest.files) {
+    if (!safePath(file.path)) {
+      errors.push(`invalid path: ${file.path}`)
+      continue
+    }
+    if (listed.has(file.path)) {
+      errors.push(`duplicate path: ${file.path}`)
+      continue
+    }
+    listed.add(file.path)
     const full = path.join(dir, ...file.path.split("/"))
     if (!(await Bun.file(full).exists())) {
       errors.push(`missing: ${file.path}`)
@@ -135,30 +163,120 @@ export async function verifyBackup(dir: string): Promise<{ ok: boolean; errors: 
     else if (actual.size !== file.size) errors.push(`size mismatch: ${file.path}`)
   }
 
+  for (const file of await walk(dir)) {
+    const relative = path.relative(dir, file).split(path.sep).join("/")
+    if (relative !== MANIFEST && !listed.has(relative)) errors.push(`unlisted: ${relative}`)
+  }
+
   return { ok: errors.length === 0, errors, files: manifest.files.length }
 }
 
-/** Restores a verified backup over the given dirs. Callers must stop the daemon first. */
+/** Replaces the Photon-owned files with a verified snapshot. */
 export async function restoreBackup(dir: string, dirs: BackupDirs): Promise<void> {
-  const check = await verifyBackup(dir)
-  if (!check.ok) throw new Error(`Backup verification failed:\n${check.errors.join("\n")}`)
+  await ServerGuard.withLock(dirs.state, async () => {
+    if (await ServerGuard.hasRunning(dirs.state))
+      throw new Error("Photon is running. Stop it before restoring a backup.")
+    const check = await verifyBackup(dir)
+    if (!check.ok) throw new Error(`Backup verification failed:\n${check.errors.join("\n")}`)
 
-  const copies: Array<{ from: string; to: string }> = []
-  const database = path.join(dir, "database.sqlite")
-  if (await Bun.file(database).exists()) copies.push({ from: database, to: dirs.database })
-  const vaultKey = path.join(dir, "vault", "key.json")
-  if (await Bun.file(vaultKey).exists()) copies.push({ from: vaultKey, to: path.join(dirs.state, "vault", "key.json") })
+    const stages: Array<{ target: string; root: string; replacement?: string }> = []
+    const changes: Array<{ readonly target: string; backup?: string; installed: boolean }> = []
+    try {
+      for (const [name, target] of [
+        ["config", dirs.config],
+        ["agents", path.join(dirs.root, "agents")],
+        ["memory", path.join(dirs.root, "memory")],
+        ["vault", path.join(dirs.state, "vault")],
+      ] as const) {
+        const root = await stageDirectory(path.dirname(target), path.basename(target))
+        stages.push({ target, root, replacement: root })
+        for (const file of await walk(path.join(dir, name))) {
+          await copyInto(file, path.join(root, path.relative(path.join(dir, name), file)))
+        }
+        if (name === "vault" && (await exists(path.join(root, "key.json"))))
+          await fs.chmod(path.join(root, "key.json"), 0o600)
+      }
 
-  const sections: Array<readonly [string, string]> = [
-    ["config", dirs.config],
-    ["agents", path.join(dirs.root, "agents")],
-    ["memory", path.join(dirs.root, "memory")],
-  ]
-  for (const [name, base] of sections) {
-    for (const file of await walk(path.join(dir, name))) {
-      copies.push({ from: file, to: path.join(base, path.relative(path.join(dir, name), file)) })
+      const database = path.join(dir, "database.sqlite")
+      const databaseRoot = await stageDirectory(path.dirname(dirs.database), path.basename(dirs.database))
+      const databaseStage: { target: string; root: string; replacement?: string } = {
+        target: dirs.database,
+        root: databaseRoot,
+      }
+      stages.push(databaseStage)
+      const replacement = (await Bun.file(database).exists())
+        ? path.join(databaseRoot, path.basename(dirs.database))
+        : undefined
+      if (replacement) await copyInto(database, replacement)
+      databaseStage.replacement = replacement
+      stages.push({ target: `${dirs.database}-wal`, root: databaseRoot })
+      stages.push({ target: `${dirs.database}-shm`, root: databaseRoot })
+
+      for (const stage of stages) {
+        const change = { target: stage.target, installed: false } as {
+          target: string
+          backup?: string
+          installed: boolean
+        }
+        changes.push(change)
+        if (await exists(stage.target)) {
+          change.backup = `${stage.target}.photon-restore-${randomUUID()}`
+          await fs.rename(stage.target, change.backup)
+        }
+        if (stage.replacement) {
+          await fs.rename(stage.replacement, stage.target)
+          change.installed = true
+        }
+      }
+    } catch (cause) {
+      const rollback = await Promise.allSettled(
+        changes.reverse().map(async (change) => {
+          if (change.installed) await fs.rm(change.target, { recursive: true, force: true })
+          if (change.backup) await fs.rename(change.backup, change.target)
+        }),
+      )
+      await Promise.all(
+        stages.map((stage) => fs.rm(stage.root, { recursive: true, force: true }).catch(() => undefined)),
+      )
+      const failed = rollback.filter((result) => result.status === "rejected")
+      if (failed.length > 0) {
+        throw new Error(
+          "Backup restore failed and Photon could not fully roll back; inspect the restore backup files before starting Photon.",
+          {
+            cause,
+          },
+        )
+      }
+      throw new Error("Backup restore failed; the previous Photon files were restored.", { cause })
     }
-  }
 
-  for (const copy of copies) await copyInto(copy.from, copy.to)
+    await Promise.all(
+      changes.flatMap((change) => (change.backup ? [fs.rm(change.backup, { recursive: true, force: true })] : [])),
+    )
+    await Promise.all(stages.map((stage) => fs.rm(stage.root, { recursive: true, force: true })))
+  })
+}
+
+async function stageDirectory(parent: string, name: string) {
+  await fs.mkdir(parent, { recursive: true })
+  return fs.mkdtemp(path.join(parent, `.${name}.photon-restore-`))
+}
+
+async function exists(file: string) {
+  return fs
+    .lstat(file)
+    .then(() => true)
+    .catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return false
+      throw error
+    })
+}
+
+function safePath(file: string) {
+  return (
+    file.length > 0 &&
+    !file.includes("\\") &&
+    !path.posix.isAbsolute(file) &&
+    file.split("/").every((part) => part !== "" && part !== "." && part !== "..")
+  )
 }

@@ -12,6 +12,12 @@ test("event triggers round-trip producer arguments and omit absent ones", () => 
   expect(encode(decode(filtered))).toStrictEqual(filtered)
 })
 
+test("automation updates omit an absent clearLimits flag and encode an explicit clear", () => {
+  const encode = Schema.encodeSync(Automation.UpdateInput)
+  expect(encode({ clearLimits: undefined })).toEqual({})
+  expect(encode({ clearLimits: true })).toEqual({ clearLimits: true })
+})
+
 test("code results independently keep JSON state, stop, or hand off one prompt", () => {
   for (const value of [
     null,

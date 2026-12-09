@@ -1041,6 +1041,28 @@ const watchRename = Effect.fnUntraced(function* (sessionID: Session.ID) {
 })
 
 describe("SessionRunnerLLM", () => {
+  scenario("enforces a routine maxSteps limit before another model request", function* (s) {
+    yield* s.db
+      .update(SessionTable)
+      .set({ metadata: { routine: { maxSteps: 1 } } })
+      .where(eq(SessionTable.id, sessionID))
+      .run()
+      .pipe(Effect.orDie)
+
+    yield* s.admit("First routine prompt")
+    yield* s.llm.push(TestLLM.text("First result", "routine-first"))
+    yield* s.resume
+    expect(s.requests).toHaveLength(1)
+
+    yield* s.admit("Second routine prompt")
+    yield* s.resume
+
+    expect(s.requests).toHaveLength(1)
+    expect((yield* s.session.get(sessionID)).metadata).toMatchObject({
+      routine: { maxSteps: 1, maxStepsReached: true },
+    })
+  })
+
   scenario("generates the title while the first model step is still running", function* (s) {
     yield* prepareTitleGeneration
 

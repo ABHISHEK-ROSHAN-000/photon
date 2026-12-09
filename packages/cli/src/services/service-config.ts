@@ -136,9 +136,9 @@ const paths = Effect.gen(function* () {
 // registration away from them, and children of the service (tool shells, a relaunched Desktop) would
 // look for it in the wrong place, so the service keeps the state directory it was launched with.
 export function processEnv(env: Info["env"]) {
-  if (env === undefined) return undefined
-  const { XDG_STATE_HOME: _state, ...rest } = env
-  return rest
+  const { XDG_STATE_HOME: _state, PHOTON_HOME: _home, ...rest } = env ?? {}
+  const home = process.env.PHOTON_HOME
+  return home === undefined ? (Object.keys(rest).length === 0 ? undefined : rest) : { ...rest, PHOTON_HOME: home }
 }
 
 export const registrationFile = Effect.fnUntraced(function* () {
@@ -201,6 +201,10 @@ export const password = Effect.fn("cli.service-config.password")(function* (valu
   // can reconnect without exposing a password flag or environment variable.
   yield* write({ ...existing, password: next })
   return next
+})
+
+export const listeningPort = Effect.fn("cli.service-config.listening-port")(function* (port: number) {
+  yield* write({ ...(yield* read()), port })
 })
 
 export const acceptRemote = Effect.fn("cli.service-config.accept-remote")(function* () {

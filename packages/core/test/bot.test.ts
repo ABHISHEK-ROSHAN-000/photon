@@ -42,18 +42,26 @@ import { it as effectIt, testEffect } from "./lib/effect"
 import { AbsolutePath } from "@opencode/core/schema"
 
 const wakes: Session.ID[] = []
+const executionCalls: string[] = []
 const execution = Layer.succeed(
   SessionExecution.Service,
   SessionExecution.Service.of({
     active: Effect.sync(() => new Set()),
     isActive: () => Effect.succeed(false),
     resume: () => Effect.void,
-    interrupt: () => Effect.succeed(false),
+    interrupt: (sessionID) =>
+      Effect.sync(() => {
+        executionCalls.push(`interrupt:${sessionID}`)
+        return true
+      }),
     wake: (sessionID) =>
       Effect.sync(() => {
         wakes.push(sessionID)
       }),
-    awaitIdle: () => Effect.void,
+    awaitIdle: (sessionID) =>
+      Effect.sync(() => {
+        executionCalls.push(`awaitIdle:${sessionID}`)
+      }),
   }),
 )
 
@@ -155,6 +163,7 @@ const it = testEffect(layer)
 
 const setup = Effect.fnUntraced(function* () {
   wakes.length = 0
+  executionCalls.length = 0
   return yield* Bot.Service
 })
 
@@ -187,6 +196,24 @@ describe("Bot service", () => {
 
       const listed = yield* bots.list()
       expect(listed.map((entry) => entry.id)).toEqual([bot.id, second.id])
+    }),
+  )
+
+  it.effect("clears the bot description and persona when updated with empty strings", () =>
+    Effect.gen(function* () {
+      const bots = yield* setup()
+      const bot = yield* bots.create({ name: "Editable", description: "Old description", persona: "Old persona" })
+
+      const updated = yield* bots.update(bot.id, { description: "", persona: "" })
+      expect(updated.description).toBeUndefined()
+      expect(updated.persona).toBeUndefined()
+
+      const config = JSON.parse(
+        yield* Effect.promise(() => fs.readFile(`${bot.workspace}/opencode.json`, "utf8")),
+      ) as { agents: Record<string, { description?: string; system?: string }> }
+      expect(config.agents.bot.description).toBe("Editable")
+      expect(config.agents.bot.system).toBeUndefined()
+      expect(yield* Effect.promise(() => fs.readFile(`${bot.workspace}/AGENTS.md`, "utf8"))).not.toContain("Old persona")
     }),
   )
 
@@ -242,8 +269,12 @@ describe("Bot service", () => {
       const pending = yield* bots.pending(bot.id)
       expect(pending).toHaveLength(1)
 
+      executionCalls.length = 0
       const reset = yield* bots.reset(bot.id)
+      expect(executionCalls).toEqual([`interrupt:${bot.sessionID}`, `awaitIdle:${bot.sessionID}`])
       expect(reset.sessionID).not.toBe(bot.sessionID)
+      expect(yield* bots.isPinnedSession(bot.sessionID)).toBe(false)
+      expect(yield* bots.isPinnedSession(reset.sessionID)).toBe(true)
       const archived = yield* sessions.get(bot.sessionID)
       expect(archived.time.archived).toBeDefined()
       expect(yield* bots.pending(bot.id)).toHaveLength(0)
@@ -275,7 +306,8 @@ describe("Bot service", () => {
   it.effect("setPrimary keeps exactly one primary and primary removal needs a replacement", () =>
     Effect.gen(function* () {
       const bots = yield* setup()
-      const first = yield* bots.create({ name: "One" })
+      const first = yield* bots.create({ name: "One", primary: false })
+      expect(first.primary).toBe(true)
       const second = yield* bots.create({ name: "Two" })
 
       const failed = yield* bots.remove(first.id).pipe(Effect.flip)
@@ -289,6 +321,25 @@ describe("Bot service", () => {
       const after = yield* bots.list()
       expect(after.map((bot) => bot.id)).toEqual([first.id])
       expect(after[0]?.primary).toBe(true)
+
+      const third = yield* bots.create({ name: "Three", primary: true })
+      expect((yield* bots.list()).filter((bot) => bot.primary).map((bot) => bot.id)).toEqual([third.id])
+    }),
+  )
+
+  it.effect("purging a reset deletes only the current conversation and retains earlier Bot history", () =>
+    Effect.gen(function* () {
+      const bots = yield* setup()
+      const sessions = yield* Session.Service
+      const bot = yield* bots.create({ name: "Purged" })
+      const firstReset = yield* bots.reset(bot.id)
+      const currentSessionID = firstReset.sessionID
+
+      const purgedReset = yield* bots.reset(bot.id, { purge: true })
+      expect(purgedReset.sessionID).not.toBe(currentSessionID)
+      expect(yield* sessions.get(currentSessionID).pipe(Effect.option)).toMatchObject({ _tag: "None" })
+      expect((yield* bots.history(bot.id)).map((session) => session.id)).toEqual([bot.sessionID])
+      expect(yield* sessions.get(purgedReset.sessionID).pipe(Effect.option)).toMatchObject({ _tag: "Some" })
     }),
   )
 

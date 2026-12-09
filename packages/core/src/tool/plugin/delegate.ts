@@ -106,6 +106,7 @@ const backgroundResult = (sessionID: SessionSchema.ID) => ({
 
 const delegateDescription = [
   "Delegates a task to another Photon bot. The target bot works in a hidden background session and the call returns immediately; you receive a `<background-result kind=\"bot-delegate\">` message with its result when it finishes.",
+  "If the target bot's main conversation is busy when the delegation starts, the hidden session waits until that execution goes idle before it begins.",
   "Use delegate when you need the answer back in this conversation. Use message_agent when the other bot should know something or respond in its own conversation.",
   "Keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.",
   "New delegations start with fresh context, so include all relevant context and instructions when you don't pass a sessionID.",
@@ -205,6 +206,12 @@ export const Plugin = {
             const targetSession = yield* sessions
               .get(target.sessionID)
               .pipe(Effect.mapError((error) => failure(`Target bot session not found: ${target.sessionID}`, error)))
+            const active = yield* sessions.active
+            const childActive = existing !== undefined && active.has(existing.id)
+            const running =
+              existing !== undefined &&
+              (childActive || (yield* jobs.get(existing.id))?.status === "running")
+            const waitForSessionID = !childActive && active.has(targetSession.id) ? targetSession.id : undefined
             const child =
               existing ??
               (yield* sessions
@@ -229,9 +236,6 @@ export const Plugin = {
             if (existing === undefined && (child.parentID !== target.sessionID || delegateMeta(child).toBotID !== target.id))
               return yield* failure(`Delegation session ${child.id} does not belong to ${target.name}.`)
 
-            const running =
-              existing !== undefined &&
-              ((yield* sessions.active).has(existing.id) || (yield* jobs.get(existing.id))?.status === "running")
             yield* context.progress({ sessionID: child.id, status: "running" })
             yield* sessions
               .prompt({
@@ -245,7 +249,7 @@ export const Plugin = {
                         input.prompt,
                       ].join("\n")
                     : input.prompt,
-                ...(running ? {} : { resume: false }),
+                ...(running && waitForSessionID === undefined ? {} : { resume: false }),
               })
               .pipe(Effect.mapError((error) => failure(`Failed to prompt ${target.name}: ${child.id}`, error)))
 
@@ -257,6 +261,7 @@ export const Plugin = {
               description: input.description,
               fromBotID: callerID,
               toBotID: target.id,
+              ...(waitForSessionID === undefined ? {} : { waitForSessionID }),
             }
             yield* subagents.start(recovery)
             if (existing === undefined) {

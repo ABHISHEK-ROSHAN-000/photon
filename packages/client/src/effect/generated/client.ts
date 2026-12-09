@@ -1881,6 +1881,7 @@ const EndpointExperimentalAutomationUpdate =
           whenBusy: input["whenBusy"],
           report: input["report"],
           repeat: input["repeat"],
+          clearLimits: input["clearLimits"],
           limits: input["limits"],
         },
       }).pipe(
@@ -2006,9 +2007,15 @@ const EndpointExperimentalBotInterrupt =
       ),
     )
 
+type ExperimentalBotResetRequest = Parameters<RawClient["server.experimental"]["bot.reset"]>[0] & {
+  readonly responseMode?: "decoded-only"
+}
 const EndpointExperimentalBotReset = (raw: RawClient["server.experimental"]) => (input: ExperimentalBotResetInput) =>
   preserveEffect<ExperimentalBotResetOutput>()(
-    raw["bot.reset"]({ params: { botID: input["botID"] } }).pipe(
+    raw["bot.reset"]({
+      params: { botID: input["botID"] },
+      payload: input["payload"],
+    } as ExperimentalBotResetRequest).pipe(
       Effect.mapError(mapClientError),
       Effect.map((value) => value.data),
     ),
@@ -2127,7 +2134,12 @@ const EndpointExperimentalConnectorConnect =
     preserveEffect<ExperimentalConnectorConnectOutput>()(
       raw["connector.connect"]({
         params: { provider: input["provider"] },
-        payload: { clientJson: input["clientJson"], clientID: input["clientID"], clientSecret: input["clientSecret"] },
+        payload: {
+          clientJson: input["clientJson"],
+          clientID: input["clientID"],
+          clientSecret: input["clientSecret"],
+          redirectURL: input["redirectURL"],
+        },
       }).pipe(
         Effect.mapError(mapClientError),
         Effect.map((value) => value.data),

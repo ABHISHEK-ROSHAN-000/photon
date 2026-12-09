@@ -54,6 +54,7 @@ export function SettingsConnectors(props: { headerAction?: JSX.Element }) {
     clientJson: string
     clientID: string
     clientSecret: string
+    redirectURL: string
     copiedURL: string | undefined
   }>({
     view: INITIAL_CONNECTORS_STATE,
@@ -61,6 +62,7 @@ export function SettingsConnectors(props: { headerAction?: JSX.Element }) {
     clientJson: "",
     clientID: "",
     clientSecret: "",
+    redirectURL: "",
     copiedURL: undefined,
   })
 
@@ -102,6 +104,31 @@ export function SettingsConnectors(props: { headerAction?: JSX.Element }) {
           .then((result) => dispatch({ type: "started", attempt: effect.attempt, authUrl: result.authUrl }))
           .catch((error) =>
             dispatch({ type: "connectFailed", attempt: effect.attempt, message: formatServerError(error, language.t) }),
+          )
+
+        return
+      }
+
+      case "connect.complete": {
+        const input = {
+          provider: PROVIDER,
+          redirectURL: effect.url,
+        }
+
+        void Promise.try(() => api().connectRedirect(input))
+          .then(() => {
+            const snapshot = current()
+
+            if (
+              (snapshot.status !== "connecting" && snapshot.status !== "connected") ||
+              snapshot.attempt !== effect.attempt
+            )
+              return
+            setState("redirectURL", "")
+            dispatch({ type: "redirectAccepted", attempt: effect.attempt })
+          })
+          .catch((error) =>
+            dispatch({ type: "redirectFailed", attempt: effect.attempt, message: formatServerError(error, language.t) }),
           )
 
         return
@@ -176,6 +203,19 @@ export function SettingsConnectors(props: { headerAction?: JSX.Element }) {
     const snapshot = current()
 
     return snapshot.status === "connecting" ? snapshot.authUrl : undefined
+  }
+
+  const redirectError = () => {
+    const snapshot = current()
+
+    return snapshot.status === "connecting" && snapshot.redirect.status === "error" ? snapshot.redirect.message : undefined
+  }
+
+  const redirectBusy = () => {
+    const snapshot = current()
+
+    return snapshot.status === "connecting" &&
+      (snapshot.redirect.status === "submitting" || snapshot.redirect.status === "accepted")
   }
 
   const connectedSince = () => {
@@ -324,6 +364,42 @@ export function SettingsConnectors(props: { headerAction?: JSX.Element }) {
                     </Show>
                     <Button size="small" variant="ghost" onClick={() => dispatch({ type: "cancel" })}>
                       {language.t("common.cancel")}
+                    </Button>
+                  </div>
+                </SettingsRow>
+                <SettingsRow
+                  title={language.t("settings.connectors.redirect.title")}
+                  description={language.t("settings.connectors.redirect.description")}
+                >
+                  <div class="flex w-full flex-col gap-2 sm:w-[360px]">
+                    <TextInput
+                      type="url"
+                      dir="ltr"
+                      disabled={redirectBusy()}
+                      spellcheck={false}
+                      autocorrect="off"
+                      autocomplete="off"
+                      autocapitalize="off"
+                      value={state.redirectURL}
+                      placeholder={language.t("settings.connectors.redirect.placeholder")}
+                      aria-label={language.t("settings.connectors.redirect.title")}
+                      onInput={(event) => setState("redirectURL", event.currentTarget.value)}
+                    />
+                    <Show when={redirectError()}>
+                      {(error) => <span class="text-11-regular text-v2-text-text-muted">{error()}</span>}
+                    </Show>
+                    <Button
+                      size="small"
+                      variant="ghost"
+                      disabled={!state.redirectURL.trim() || redirectBusy()}
+                      onClick={() => {
+                        const snapshot = current()
+
+                        if (snapshot.status !== "connecting") return
+                        dispatch({ type: "redirectSubmit", attempt: snapshot.attempt, url: state.redirectURL.trim() })
+                      }}
+                    >
+                      {language.t("settings.connectors.redirect.submit")}
                     </Button>
                   </div>
                 </SettingsRow>

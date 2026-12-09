@@ -63,19 +63,16 @@ export function BotWizard(props: {
   const canCreate = createMemo(() => state.name.trim().length > 0 && !state.busy)
 
   const applyTemplate = (id: TemplateID) => {
-    setState("template", id)
-
-    if (id === "blank") return
-    setState("name", language.t(`bot.wizard.template.${id}`))
-    setState("description", language.t(`bot.template.description.${id}`))
-    setState("persona", language.t(`bot.template.persona.${id}`))
-
-    if (id === "research") setState("toolPreset", "reader")
-
-    if (id === "chief") {
-      setState("primary", true)
-      setState("depth", "2")
-    }
+    setState({
+      template: id,
+      name: id === "blank" ? "" : language.t(`bot.wizard.template.${id}`),
+      description: id === "blank" ? "" : language.t(`bot.template.description.${id}`),
+      persona: id === "blank" ? "" : language.t(`bot.template.persona.${id}`),
+      toolPreset: id === "research" ? "reader" : "standard",
+      customTools: "",
+      depth: id === "chief" ? "2" : "0",
+      primary: id === "chief",
+    })
   }
 
   const create = async () => {

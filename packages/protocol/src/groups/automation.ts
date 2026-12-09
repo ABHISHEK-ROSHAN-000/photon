@@ -97,7 +97,7 @@ export const AutomationEndpoints = [
     annotations(
       "update",
       "Update automation",
-      "Patch an automation's name, trigger, prompt, when-busy/report behavior, repeat cap, or limits. A new trigger recomputes the next run from now.",
+      "Patch an automation's name, trigger, prompt, when-busy/report behavior, repeat cap, or limits. Set clearLimits to true to remove both routine limits. A new trigger recomputes the next run from now.",
     ),
   ),
   HttpApiEndpoint.post("automation.stop", "/api/experimental/automation/:automationID/stop", {

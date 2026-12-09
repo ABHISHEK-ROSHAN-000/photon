@@ -1,7 +1,7 @@
 export * as Vault from "./vault.js"
 
 import { asc, eq } from "drizzle-orm"
-import { Context, DateTime, Effect, Layer, Schema } from "effect"
+import { Context, DateTime, Effect, Layer, Result, Schema } from "effect"
 import { Vault as VaultSchema } from "@opencode/schema/vault"
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 import { execFile } from "node:child_process"
@@ -103,6 +103,9 @@ type KeyFile = { version: number; wrapped: "dpapi" | "file"; data: string }
 
 const loadKey = Effect.fnUntraced(function* (file: string) {
   const fail = (message: string) => new InvalidError({ message })
+  const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+  const isMissing = (cause: unknown) =>
+    typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ENOENT"
 
   const create = Effect.gen(function* () {
     const key = randomBytes(KEY_BYTES)
@@ -110,15 +113,12 @@ const loadKey = Effect.fnUntraced(function* (file: string) {
     let data = key.toString("base64")
 
     if (process.platform === "win32") {
-      const protectedKey = yield* Effect.tryPromise({
+      data = yield* Effect.tryPromise({
         try: () => powershell(dpapiProtect, data),
-        catch: (cause) => cause,
-      }).pipe(Effect.option)
-      // DPAPI unavailable (rare embedded shells): the 0600 file below is the fallback.
-      if (protectedKey._tag === "Some") {
-        data = protectedKey.value
-        wrapped = "dpapi"
-      }
+        catch: (cause) => fail(`Vault key could not be protected with DPAPI: ${messageOf(cause)}`),
+      })
+      if (!data) return yield* fail("Vault key could not be protected with DPAPI")
+      wrapped = "dpapi"
     }
 
     yield* Effect.tryPromise({
@@ -129,20 +129,23 @@ const loadKey = Effect.fnUntraced(function* (file: string) {
           mode: 0o600,
         })
       },
-      catch: (cause) => fail(`Vault key could not be created: ${cause instanceof Error ? cause.message : String(cause)}`),
-    }).pipe(Effect.orElseSucceed(() => undefined))
+      catch: (cause) => fail(`Vault key could not be created: ${messageOf(cause)}`),
+    })
 
     return key
   })
 
-  const existing = yield* Effect.tryPromise({
+  const existing = yield* Effect.result(Effect.tryPromise({
     try: () => readFile(file, "utf8"),
     catch: (cause) => cause,
-  }).pipe(Effect.option)
+  }))
 
-  if (existing._tag === "None") return yield* create
+  if (Result.isFailure(existing)) {
+    if (isMissing(existing.failure)) return yield* create
+    return yield* fail(`Vault key could not be read: ${messageOf(existing.failure)}`)
+  }
 
-  const raw: string = existing.value
+  const raw = existing.success
 
   let parsed: KeyFile
 
@@ -151,6 +154,14 @@ const loadKey = Effect.fnUntraced(function* (file: string) {
   } catch {
     return yield* fail("Vault key file is corrupt; refusing to generate a replacement that would orphan entries")
   }
+
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    typeof parsed.data !== "string" ||
+    (parsed.wrapped !== "dpapi" && parsed.wrapped !== "file")
+  )
+    return yield* fail("Vault key file is corrupt; refusing to generate a replacement that would orphan entries")
 
   if (parsed.version !== KEY_VERSION) return yield* fail(`Unsupported vault key version: ${parsed.version}`)
 

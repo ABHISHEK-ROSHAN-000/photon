@@ -709,9 +709,11 @@ export function TabNavItem(
                 onCloseAfter={props.onCloseAfter}
               />
               <Menu.Separator />
-              <Menu.Item disabled={!props.session} onSelect={props.onDelete}>
-                {language.t("common.delete")}…
-              </Menu.Item>
+              <Show when={props.session?.metadata?.botID === undefined}>
+                <Menu.Item disabled={!props.session} onSelect={props.onDelete}>
+                  {language.t("common.delete")}…
+                </Menu.Item>
+              </Show>
             </>
           )}
         </Menu.Context.Content>

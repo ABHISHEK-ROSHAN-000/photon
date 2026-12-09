@@ -747,9 +747,13 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           },
         }),
         Spec.make("reset", {
-          description: "Archive a bot's conversation and start a fresh one",
+          description: "Reset a bot's conversation and start a fresh one",
           params: {
             botID: Argument.String("botID").pipe(Argument.withDescription("Bot ID")),
+            purge: Flag.Boolean("purge").pipe(
+              Flag.withDescription("Delete this conversation instead of keeping it in Bot history"),
+              Flag.withDefault(false),
+            ),
           },
         }),
         Spec.make("primary", {
@@ -809,7 +813,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           },
         }),
         Spec.make("edit", {
-          description: "Edit a routine's name, schedule, or prompt",
+          description: "Edit a routine's name, schedule, prompt, and run behavior",
           params: {
             automationID: Argument.String("automationID").pipe(Argument.withDescription("Routine ID")),
             name: Flag.String("name").pipe(Flag.withDescription("New name"), Flag.optional),
@@ -818,6 +822,28 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
               Flag.optional,
             ),
             prompt: Flag.String("prompt").pipe(Flag.withDescription("New prompt text"), Flag.optional),
+            whenBusy: Flag.Literals("when-busy", ["skip", "deliver"]).pipe(
+              Flag.withDescription("When the bot conversation is busy: skip or deliver the routine"),
+              Flag.optional,
+            ),
+            report: Flag.Literals("report", ["message", "silent"]).pipe(
+              Flag.withDescription("Post a routine result to the bot conversation, or keep it silent"),
+              Flag.optional,
+            ),
+            repeat: Flag.Int("repeat").pipe(Flag.withDescription("Maximum number of runs"), Flag.optional),
+            clearRepeat: Flag.Boolean("clear-repeat").pipe(
+              Flag.withDescription("Remove the routine's repeat cap"),
+              Flag.withDefault(false),
+            ),
+            maxSteps: Flag.Int("max-steps").pipe(Flag.withDescription("Maximum assistant steps per run"), Flag.optional),
+            maxDurationMs: Flag.Int("max-duration-ms").pipe(
+              Flag.withDescription("Maximum run duration in milliseconds"),
+              Flag.optional,
+            ),
+            clearLimits: Flag.Boolean("clear-limits").pipe(
+              Flag.withDescription("Remove both per-run limits"),
+              Flag.withDefault(false),
+            ),
           },
         }),
         Spec.make("stop", {

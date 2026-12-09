@@ -382,6 +382,7 @@ export function SidebarInbox() {
               worktree={inbox.inWorktree(entry())}
               archived={inboxArchived(entry())}
               pinned={pinned(entry())}
+              botSession={entry().session.metadata?.botID !== undefined}
               actions={
                 <InboxSessionMenuItems
                   server={entry().server}
@@ -968,6 +969,7 @@ export function InboxSessionCard(props: {
   worktree: boolean
   archived: boolean
   pinned?: boolean
+  botSession?: boolean
   onOpen: () => void
   onArchive: () => void
   onUnarchive: () => void
@@ -1097,14 +1099,16 @@ export function InboxSessionCard(props: {
       <Menu.Context.Portal>
         <Menu.Context.Content>
           {props.actions}
-          <Menu.Separator />
-          <Show
-            when={props.archived}
-            fallback={<Menu.Item onSelect={props.onArchive}>{language.t("common.archive")}</Menu.Item>}
-          >
-            <Menu.Item onSelect={props.onUnarchive}>{language.t("sidebar.inbox.unarchive")}</Menu.Item>
+          <Show when={!props.botSession}>
+            <Menu.Separator />
+            <Show
+              when={props.archived}
+              fallback={<Menu.Item onSelect={props.onArchive}>{language.t("common.archive")}</Menu.Item>}
+            >
+              <Menu.Item onSelect={props.onUnarchive}>{language.t("sidebar.inbox.unarchive")}</Menu.Item>
+            </Show>
+            <Menu.Item onSelect={props.onDelete}>{language.t("common.delete")}…</Menu.Item>
           </Show>
-          <Menu.Item onSelect={props.onDelete}>{language.t("common.delete")}…</Menu.Item>
         </Menu.Context.Content>
       </Menu.Context.Portal>
     </Menu.Context>

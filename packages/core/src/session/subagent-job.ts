@@ -15,8 +15,8 @@ export interface Interface {
 export class Service extends Context.Service<Service, Interface>()("@opencode/SubagentJob") {}
 
 export function start(
-  jobs: Job.Interface,
-  execution: SessionExecution.Interface,
+  jobs: Pick<Job.Interface, "start" | "isCancelled">,
+  execution: Pick<SessionExecution.Interface, "resume" | "interrupt" | "awaitIdle">,
   recovery: Recovery,
   options?: {
     readonly notificationID?: Job.Background["notificationID"]
@@ -33,7 +33,10 @@ export function start(
     recovery,
     notificationID: options?.notificationID,
     background: true,
-    run: execution.resume(id, { continued: options?.continued }).pipe(
+    run: Effect.gen(function* () {
+      if (recovery.waitForSessionID !== undefined) yield* execution.awaitIdle(recovery.waitForSessionID)
+      yield* execution.resume(id, { continued: options?.continued })
+    }).pipe(
       // Only an explicit caller cancel releases the child's claim. A server shutdown
       // interrupts this job but must leave the child resumable on the next start.
       Effect.onInterrupt(() =>
