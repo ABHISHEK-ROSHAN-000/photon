@@ -37,7 +37,7 @@ default. `bun dev --download-server <version>` instead downloads that CLI versio
 ## Beta channel
 
 There is no hosted beta channel yet. Pack a beta build locally with `OPENCODE_CHANNEL=beta`; it uses the
-`ai.photon.desktop.beta` identity. Photon has no publish or update feed, so installed builds do not update in place.
+`ai.photon.desktop.beta` identity and ships without a publish feed. Prod builds update in place from GitHub Releases.
 
 ## Startup benchmark
 
