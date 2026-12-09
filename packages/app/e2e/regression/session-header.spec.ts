@@ -1,6 +1,7 @@
 import type { SessionMessageInfo } from "@opencode/client/promise"
 import { expect, test, type Page } from "@playwright/test"
 import { REMOTE_SERVER, seed, sessionHref } from "../utils/app"
+import { botRosterEntry } from "../utils/bot"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
 import { reviewTabs } from "../utils/side-panel"
 import {
@@ -18,6 +19,101 @@ import { expectSessionTitle } from "../utils/waits"
 import { mockRemoteServer, mockWorkspace, openSession } from "../utils/workspace"
 
 const tabs = (page: Page) => page.locator('[data-slot="titlebar-tabs"] a')
+
+test("shows a pinned bot identity and resets its conversation by archiving it", async ({ page }) => {
+  const sessionID = "ses_chief"
+  const freshSessionID = "ses_chief_fresh"
+  const bot = botRosterEntry({ id: "bot_chief", name: "Chief", sessionID, primary: true })
+  const resetBot = { ...bot, sessionID: freshSessionID }
+  const resets: { botID: string; body: unknown }[] = []
+
+  await openSession(page, {
+    name: "Chief",
+    sessions: [
+      { id: sessionID, title: "Chief conversation", metadata: { botID: bot.id } },
+      { id: freshSessionID, title: "Chief conversation", metadata: { botID: bot.id } },
+    ],
+    bots: [bot],
+    onBotReset: (input) => {
+      resets.push(input)
+
+      return resetBot
+    },
+  })
+
+  const header = page.locator("[data-session-title]")
+  await expect(header.getByRole("img", { name: "Chief", exact: true })).toBeVisible()
+  await expect(header.getByRole("button", { name: "Chief", exact: true })).toHaveCount(0)
+  await expect(header.locator('[data-slot="session-location-trigger"]')).toHaveCount(0)
+
+  await header.getByRole("button", { name: "More options", exact: true }).click()
+  const menu = page.getByRole("menu")
+  await expect(menu.getByRole("menuitem")).toHaveText(["Export…", "Reset conversation"])
+  await menu.getByRole("menuitem", { name: "Reset conversation", exact: true }).click()
+
+  const details = page.getByRole("dialog", { name: "Chief", exact: true })
+  const confirmation = details.getByText("Start fresh and archive the current conversation?", { exact: true })
+  await expect(confirmation).toBeVisible()
+
+  const reset = page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().endsWith(`/api/experimental/bot/${bot.id}/reset`),
+  )
+
+  await confirmation.locator("..").getByRole("button", { name: "Reset conversation", exact: true }).click()
+
+  const request = await reset
+
+  expect(request.postDataJSON()).toBeNull()
+  await expect.poll(() => resets).toEqual([{ botID: bot.id, body: null }])
+  await expect(page).toHaveURL(sessionHref(freshSessionID))
+  await expect(page.locator("[data-session-title]").getByRole("img", { name: "Chief", exact: true })).toBeVisible()
+})
+
+test("customizes a legacy bot avatar with the Bloub editor controls", async ({ page }) => {
+  const bot = {
+    ...botRosterEntry({ id: "bot_avatar", name: "Avatar bot", sessionID: "ses_avatar" }),
+    avatar: "circle:violet:42",
+  }
+
+  await openSession(page, {
+    name: "Avatar editor",
+    sessions: [{ id: "ses_avatar", title: "Avatar editor" }],
+    bots: [bot],
+  })
+
+  const row = page.locator('[data-slot="bot-roster"]').getByRole("listitem").filter({ hasText: bot.name })
+  const detailsTrigger = row.getByRole("button", { name: "Bot details", exact: true })
+  await detailsTrigger.click()
+  await page.getByRole("menu").getByRole("menuitem", { name: "Bot details", exact: true }).click()
+
+  const details = page.getByRole("dialog", { name: bot.name, exact: true })
+  const bodyOptions = details.getByRole("group", { name: "Shape", exact: true })
+  const circle = bodyOptions.getByRole("button", { name: "Shape: Circle", exact: true })
+  const cloud = bodyOptions.getByRole("button", { name: "Shape: Cloud", exact: true })
+  await expect(circle).toHaveAttribute("aria-pressed", "true")
+  await expect(cloud).toHaveAttribute("aria-pressed", "false")
+  await cloud.press("Enter")
+  await expect(cloud).toBeFocused()
+  await expect(cloud).toHaveAttribute("aria-pressed", "true")
+
+  const expressions = details.getByRole("group", { name: "Expression", exact: true })
+  const angry = expressions.getByRole("button", { name: "Expression: Angry", exact: true })
+  await angry.click()
+  await expect(angry).toHaveAttribute("aria-pressed", "true")
+
+  const colors = details.getByRole("group", { name: "Color", exact: true })
+  const red = colors.getByRole("button", { name: "Color: Red", exact: true })
+  await red.click()
+  await expect(red).toHaveAttribute("aria-pressed", "true")
+
+  const play = details.getByRole("button", { name: "Play animation", exact: true })
+  await play.click()
+  await expect(details.getByRole("button", { name: "Pause animation", exact: true })).toBeVisible()
+
+  await details.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(details).toBeHidden()
+  await expect(detailsTrigger).toBeFocused()
+})
 
 for (const direction of ["ltr", "rtl"] as const) {
   test(`session header groups controls and exposes session details in ${direction}`, async ({ page }) => {

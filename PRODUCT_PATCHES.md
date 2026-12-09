@@ -80,7 +80,7 @@ must survive future imports so the product boundary stays intact.
   that creates Chief / opens the New Bot wizard. The project/session Home is no
   longer routed.
 - The sidebar is a bot roster (chat-style tiles: avatar, name, last preview,
-  relative activity, primary marker, running dot, search, New Bot, Automations
+  relative activity, primary marker, running dot, search, New Bot, Routines
   and Settings rows). The effective tab layout is forced vertical underneath
   the stored preference, which is kept untouched.
 - Bot routes are `/server/:serverKey/bot/:botID`; they resolve the bot's pinned
@@ -93,20 +93,30 @@ must survive future imports so the product boundary stays intact.
   admitted (pending) user message.
 - New Bot wizard: templates (Blank/Chief/Research/Ops/Writer/Coder), name,
   description, persona, tool preset (standard/reader/custom + tool list),
-  delegation depth, primary flag, and a BotAvatar picker (silhouette/colour
-  shuffle; stored as `silhouette:colour:seed`).
-- Bot details dialog: Overview (editable name/description/persona, avatar
-  shuffle, pause/resume, interrupt, set primary, reset with confirm, delete
+  delegation depth, primary flag, and a Bloub avatar editor (shape, colour,
+  expression, playback, and editable animation cycles). New avatar data is
+  stored in the existing avatar string as `bloub:v1:<json>`; legacy
+  `silhouette:colour:seed` values remain readable and are upgraded when saved.
+- Bot details dialog: Overview (editable name/description/persona and the full
+  avatar editor, pause/resume, interrupt, set primary, reset with confirm, delete
   with replacement-primary choice), History (archived conversations from
   reset, 30-day retention note), Access (preset, effective tools, permission
   rules). Routines/Memory/Approvals/Security tabs arrive with their phases.
 - Command palette: "New Bot" and "Pause all bots" (category Bot). "Connect
   Google" arrives with the connector phase; there is no Google connector yet.
 - Session search is hidden from the palette; session lists/pickers are out of
-  normal navigation. The desktop session screen itself is unchanged and still
-  shows its project header for a bot's workspace session.
+  normal navigation. Desktop bot-pinned root conversations show the bot avatar
+  and name in place of the workspace breadcrumb. Their session menu keeps Export
+  and replaces Delete with the existing archive-and-reset confirmation; Rename
+  and Regenerate title are hidden. Ordinary and child-session headers keep
+  their existing behavior.
 - `Bot.roster` (bot list endpoint now returns roster entries) and
   `Bot.history` (`GET /api/experimental/bot/:botID/history`) back the UI.
+- The avatar engine and animation catalogs are ported from
+  [Bloub](https://github.com/jeremy-prt/bloub), pinned at
+  `b4bb3c1b5f93c7b87a2e8d620f667c4093d97749`. The copied sources and MIT
+  license are in `packages/ui/src/data-display/bot-avatar/bloub/`; keep the
+  attribution and license with those files when updating the port.
 
 - Bot conversations have a single agent. The engine's built-in Build/Plan
   primary agents are inherited plumbing and are not offered in bot sessions:
@@ -201,6 +211,11 @@ rather than replaced:
   delete, expandable run history). CLI: `photon routines list|run|pause|resume`.
   Bot routines respect per-bot pause only; there is no global pause (removed
   with the Phase 3 kill switch).
+- The shared routines screen labels the feature Routines and groups every row
+  by its server-scoped bot (primary first), then personal/unassigned rows, then
+  rows with an unavailable bot owner. The `/automation` command and the
+  underlying Automation API remain unchanged; a source session is not shown as
+  a creator.
 
 Verification (2026-12-06): `bun run check` passes (37 tasks); `lint:changed`
 clean; core automation suite (59 pass incl. 4 new routine tests: hidden child +

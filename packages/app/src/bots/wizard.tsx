@@ -1,16 +1,8 @@
 import type { BotInfo, BotToolPreset } from "@opencode/client/promise"
-import { BotAvatar } from "@opencode/ui/bot-avatar"
-import {
-  BOT_AVATAR_COLORS,
-  BOT_AVATAR_SILHOUETTES,
-  formatBotAvatarSpec,
-  randomBotAvatarSpec,
-  type BotAvatarSpec,
-} from "@opencode/ui/bot-avatar-spec"
+import { formatBloubAvatarConfig, randomBloubAvatarConfig } from "@opencode/ui/bot-avatar-spec"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
-import { Icon } from "@opencode/ui/icon"
 import { Loader } from "@opencode/ui/loader"
 import { Switch } from "@opencode/ui/switch"
 import { Textarea } from "@opencode/ui/textarea"
@@ -18,6 +10,7 @@ import { TextInput } from "@opencode/ui/text-input"
 import { For, Show, createMemo } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
+import { BotAvatarEditor } from "./avatar-editor"
 import type { BotTarget } from "./source"
 
 const PRESETS: BotToolPreset[] = ["standard", "reader", "custom"]
@@ -42,7 +35,7 @@ export function BotWizard(props: {
     customTools: string
     depth: string
     primary: boolean
-    avatar: BotAvatarSpec
+    avatar: string
     busy: boolean
     error: boolean
   }>({
@@ -54,12 +47,12 @@ export function BotWizard(props: {
     customTools: "",
     depth: "0",
     primary: false,
-    avatar: randomBotAvatarSpec(),
+    avatar: formatBloubAvatarConfig(randomBloubAvatarConfig()),
     busy: false,
     error: false,
   })
 
-  const avatarValue = createMemo(() => formatBotAvatarSpec(state.avatar))
+  const avatarValue = createMemo(() => state.avatar)
   const canCreate = createMemo(() => state.name.trim().length > 0 && !state.busy)
 
   const applyTemplate = (id: TemplateID) => {
@@ -184,58 +177,12 @@ export function BotWizard(props: {
           />
         </div>
 
-        <div class="flex items-start gap-4">
-          <Show when={avatarValue()} keyed>
-            {(avatar) => (
-              <BotAvatar botID="bot_preview" avatar={avatar} name={state.name || undefined} class="size-14 shrink-0" />
-            )}
-          </Show>
-          <div class="flex min-w-0 flex-1 flex-col gap-2">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class={label}>{language.t("bot.field.avatar")}</span>
-              <Button size="small" variant="ghost" onClick={() => setState("avatar", randomBotAvatarSpec())}>
-                <Icon name="brain" size="small" />
-                {language.t("bot.action.shuffle")}
-              </Button>
-            </div>
-            <div class="flex flex-wrap items-center gap-1">
-              <span class={`${label} w-14 shrink-0`}>{language.t("bot.field.shape")}</span>
-              <For each={BOT_AVATAR_SILHOUETTES}>
-                {(silhouette) => (
-                  <button
-                    type="button"
-                    class="rounded-[6px] p-0.5 hover:bg-v2-background-bg-layer-1"
-                    classList={{
-                      "bg-v2-background-bg-layer-1 ring-1 ring-v2-border-border-base": state.avatar.silhouette === silhouette,
-                    }}
-                    aria-label={language.t("bot.a11y.avatarShape", { silhouette })}
-                    aria-pressed={state.avatar.silhouette === silhouette}
-                    onClick={() => setState("avatar", { ...state.avatar, silhouette })}
-                  >
-                    <BotAvatar botID="bot_preview" avatar={formatBotAvatarSpec({ ...state.avatar, silhouette })} class="size-8" />
-                  </button>
-                )}
-              </For>
-            </div>
-            <div class="flex flex-wrap items-center gap-1">
-              <span class={`${label} w-14 shrink-0`}>{language.t("bot.field.colour")}</span>
-              <For each={BOT_AVATAR_COLORS}>
-                {(color) => (
-                  <button
-                    type="button"
-                    class="rounded-full p-0.5 hover:bg-v2-background-bg-layer-1"
-                    classList={{ "ring-1 ring-v2-border-border-base": state.avatar.color === color }}
-                    aria-label={language.t("bot.a11y.avatarColour", { colour: color })}
-                    aria-pressed={state.avatar.color === color}
-                    onClick={() => setState("avatar", { ...state.avatar, color })}
-                  >
-                    <BotAvatar botID="bot_preview" avatar={formatBotAvatarSpec({ ...state.avatar, color })} class="size-7" />
-                  </button>
-                )}
-              </For>
-            </div>
-          </div>
-        </div>
+        <BotAvatarEditor
+          botID="bot_preview"
+          name={state.name}
+          value={state.avatar}
+          onChange={(avatar) => setState("avatar", avatar)}
+        />
 
         <div class="flex flex-col gap-2">
           <span class={label}>{language.t("bot.field.toolPreset")}</span>

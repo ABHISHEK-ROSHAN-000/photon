@@ -1,11 +1,24 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor, type JSX } from "solid-js"
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  Show,
+  startTransition,
+  type Accessor,
+  type JSX,
+} from "solid-js"
 import { Predicate } from "effect"
 import { abort } from "@opencode/util/abort"
+import { BotDetails } from "@/bots/details"
+import { useBotSource, type BotEntry } from "@/bots/source"
 import { createAnimatedPresence } from "@/runtime/animated-presence"
 import type { SessionMessageUser } from "@opencode/client/promise"
 import type { SessionUserActions } from "@opencode/session-ui/actions"
 import { useData } from "@opencode/session-ui/context"
+import { BotAvatar } from "@opencode/ui/bot-avatar"
 import { Button } from "@opencode/ui/button"
+import { useDialog } from "@opencode/ui/context/dialog"
 import { Icon } from "@opencode/ui/icon"
 import { IconButton } from "@opencode/ui/icon-button"
 import { Menu } from "@opencode/ui/menu"
@@ -43,6 +56,7 @@ import { SessionHeaderSpacer } from "@/session/header/session-header"
 import { SessionHeaderGap } from "@/session/header/drag-area"
 import { SessionWorkingIndicator } from "@/session/header/session-working-indicator"
 import type { BlockingTask } from "@/session/requests/background"
+import { useTabs } from "@/shell/tabs/tabs"
 
 type SessionBackground = {
   blocking: Accessor<BlockingTask[]>
@@ -166,9 +180,44 @@ function MessageTimelineView(
   const server = useServer()
   const data = server.ctx.data
   const sdk = useWorkspaceLocation()
+  const bots = useBotSource()
+  const dialog = useDialog()
+  const tabs = useTabs()
   const sessionID = props.data.sessionID
   const sessionStatus = props.data.status
   const parentID = props.data.parentID
+
+  const botID = createMemo(() => {
+    const id = sessionID()
+
+    if (!id || parentID()) return
+
+    const value = data.session.get(id)?.metadata?.botID
+
+    return Predicate.isString(value) ? value : undefined
+  })
+
+  const botEntry = createMemo(() => {
+    const id = botID()
+
+    if (!id) return
+
+    return bots.entries().find((entry) => entry.server === server.key && entry.bot.id === id)
+  })
+
+  const openBotReset = (entry: BotEntry) =>
+    void dialog.show(() => (
+      <BotDetails
+        entry={entry}
+        siblings={bots.entries().filter((item) => item.server === entry.server && item.key !== entry.key)}
+        onAction={() => bots.refresh(entry.server)}
+        onOpenSession={(id) => {
+          dialog.close()
+          void startTransition(() => tabs.select({ type: "session", server: entry.server, sessionId: id }))
+        }}
+        initialConfirm="reset"
+      />
+    ))
 
   let titleButton: HTMLButtonElement | undefined
   const parentTitle = props.data.parentTitle
@@ -632,28 +681,50 @@ function MessageTimelineView(
               title={title().editing ? title().draft : childTitle()}
               location={
                 <>
-                  <SessionLocation
-                    project={headerProject()}
-                    directory={sessionDirectory()}
-                    compact={!!parentID()}
-                    trailing={!!(parentID() || childTitle() || title().editing)}
-                    context={{
-                      get session() {
-                        return props.view
-                      },
-                      get screen() {
-                        return props.screen
-                      },
-                    }}
-                  />
-                  <Show when={parentID()}>
+                  <Show
+                    when={botID()}
+                    keyed
+                    fallback={
+                      <>
+                        <SessionLocation
+                          project={headerProject()}
+                          directory={sessionDirectory()}
+                          compact={!!parentID()}
+                          trailing={!!(parentID() || childTitle() || title().editing)}
+                          context={{
+                            get session() {
+                              return props.view
+                            },
+                            get screen() {
+                              return props.screen
+                            },
+                          }}
+                        />
+                        <Show when={parentID()}>
+                          {(id) => (
+                            <SessionAncestorTrail
+                              sessionID={sessionID() ?? ""}
+                              parentID={id()}
+                              parentTitle={parentTitle()}
+                              trailing={!!(childTitle() || title().editing)}
+                            />
+                          )}
+                        </Show>
+                      </>
+                    }
+                  >
                     {(id) => (
-                      <SessionAncestorTrail
-                        sessionID={sessionID() ?? ""}
-                        parentID={id()}
-                        parentTitle={parentTitle()}
-                        trailing={!!(childTitle() || title().editing)}
-                      />
+                      <div class="flex min-w-0 shrink-0 items-center gap-1.5 px-1">
+                        <BotAvatar
+                          botID={id}
+                          avatar={botEntry()?.bot.avatar}
+                          name={botEntry()?.bot.name ?? id}
+                          class="size-5 shrink-0"
+                        />
+                        <span class="max-w-36 truncate text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                          {botEntry()?.bot.name ?? id}
+                        </span>
+                      </div>
                     )}
                   </Show>
                 </>
@@ -785,22 +856,40 @@ function MessageTimelineView(
                           props.title.menuClosed()
                         }}
                       >
-                        <Menu.Item disabled={props.action.regeneratingTitle(id)} onSelect={props.title.chooseRename}>
-                          {language.t("common.rename")}
-                        </Menu.Item>
-                        <Menu.Item
-                          disabled={title().editing || props.action.regeneratingTitle(id)}
-                          onSelect={() => props.action.regenerateTitle(id)}
-                        >
-                          {language.t("common.regenerateTitle")}
-                        </Menu.Item>
+                        <Show when={!botID()}>
+                          <Menu.Item disabled={props.action.regeneratingTitle(id)} onSelect={props.title.chooseRename}>
+                            {language.t("common.rename")}
+                          </Menu.Item>
+                          <Menu.Item
+                            disabled={title().editing || props.action.regeneratingTitle(id)}
+                            onSelect={() => props.action.regenerateTitle(id)}
+                          >
+                            {language.t("common.regenerateTitle")}
+                          </Menu.Item>
+                        </Show>
                         <Menu.Item disabled={props.action.exporting(id)} onSelect={() => props.action.export(id)}>
                           {language.t("common.export")}…
                         </Menu.Item>
                         <Menu.Separator />
-                        <Menu.Item onSelect={() => props.action.showDelete(id)}>
-                          {language.t("common.delete")}…
-                        </Menu.Item>
+                        <Show
+                          when={botID()}
+                          fallback={
+                            <Menu.Item onSelect={() => props.action.showDelete(id)}>
+                              {language.t("common.delete")}…
+                            </Menu.Item>
+                          }
+                        >
+                          <Menu.Item
+                            disabled={!botEntry()}
+                            onSelect={() => {
+                              const entry = botEntry()
+
+                              if (entry) openBotReset(entry)
+                            }}
+                          >
+                            {language.t("bot.action.reset")}
+                          </Menu.Item>
+                        </Show>
                       </Menu.Content>
                     </Menu.Portal>
                   </Menu>

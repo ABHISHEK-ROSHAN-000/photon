@@ -2,7 +2,8 @@ import type { AutomationInfo } from "@opencode/client/promise"
 import { expect, test } from "@playwright/test"
 import { project, provider, REMOTE_SERVER, seed, SERVER, sessionHref } from "../utils/app"
 import { mockServers } from "../utils/mock-server"
-import { mockWorkspace } from "../utils/workspace"
+import { mockWorkspace, openSession } from "../utils/workspace"
+import { botRosterEntry } from "../utils/bot"
 
 test("inspects event and timer automations and manages the selected row", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -79,7 +80,7 @@ test("inspects event and timer automations and manages the selected row", async 
     },
   })
   await page.goto(sessionHref("ses_release"))
-  const nav = page.getByRole("button", { name: "Automations", exact: true })
+  const nav = page.getByRole("button", { name: "Routines", exact: true })
   await nav.click()
   const detail = page.getByRole("article")
   await expect(page.getByRole("button", { name: /Morning release brief/ })).toContainText("Weekdays at 9:00 AM")
@@ -98,10 +99,10 @@ test("inspects event and timer automations and manages the selected row", async 
   await expect(detail.getByText(`${directory}/release`, { exact: true })).toBeVisible()
   await expect(detail.getByText("Deployment status: succeeded", { exact: true })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("automation-inspector.png"), animations: "disabled" })
-  await expect(nav).toHaveText("Automations")
+  await expect(nav).toHaveText("Routines")
   await detail.getByRole("button", { name: "Pause", exact: true }).click()
   await expect(detail.getByRole("button", { name: "Resume", exact: true })).toBeVisible()
-  await expect(nav).toHaveText("Automations")
+  await expect(nav).toHaveText("Routines")
   await detail.getByRole("button", { name: "Resume", exact: true }).click()
   await expect(detail.getByRole("button", { name: "Pause", exact: true })).toBeVisible()
   await detail.getByRole("button", { name: "Delete", exact: true }).click()
@@ -123,7 +124,7 @@ test("inspects event and timer automations and manages the selected row", async 
   await page.getByRole("button", { name: /Documentation review/ }).click()
   await expect(detail.getByText("Sends a prompt to a new reviewer subagent")).toBeVisible()
   await expect(detail.getByRole("button", { name: "Run now", exact: true })).toHaveCount(0)
-  await page.getByRole("button", { name: "New automation" }).click()
+  await page.getByRole("button", { name: "New routine" }).click()
   const editor = page.locator('[data-component="composer-editor"]')
   await expect(editor).toHaveText("/automation Summarize open PRs every weekday at 9 AM")
   await expect
@@ -131,7 +132,7 @@ test("inspects event and timer automations and manages the selected row", async 
     .toBe("Summarize open PRs every weekday at 9 AM")
 })
 
-test("keeps the entry for an empty server and withdraws New automation when the server removes its command", async ({
+test("keeps the entry for an empty server and withdraws New routine when the server removes its command", async ({
   page,
 }) => {
   let enabled = true
@@ -142,14 +143,14 @@ test("keeps the entry for an empty server and withdraws New automation when the 
   })
 
   await page.goto("/automations")
-  await expect(page.getByRole("heading", { name: "No automations yet" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "No routines yet" })).toBeVisible()
   enabled = false
   await push([
     { id: "evt_automation_disabled", created: 1, type: "command.updated", location: { directory }, data: {} },
   ])
-  await expect(page.getByRole("button", { name: "New automation" })).toHaveCount(0)
-  await expect(page.getByRole("heading", { name: "No automations yet" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Automations", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "New routine" })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "No routines yet" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Routines", exact: true })).toBeVisible()
 })
 
 test("manages a watch outside open locations and opens the recipient instead of its last viewed child", async ({
@@ -195,11 +196,11 @@ test("manages a watch outside open locations and opens the recipient instead of 
   })
   await page.goto(sessionHref("ses_child"))
   await expect(page.getByRole("heading", { name: "Research notes", exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "Automations", exact: true }).click()
+  await page.getByRole("button", { name: "Routines", exact: true }).click()
   const detail = page.getByRole("article")
   await expect(detail.getByRole("heading", { name: "Review docs" })).toBeVisible()
   await expect(detail.getByText(docs, { exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: "New automation" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "New routine" })).toBeVisible()
   await detail.getByRole("button", { name: /Docs planning|ses_parent/ }).click()
   await expect(page).toHaveURL(sessionHref("ses_parent"))
   await expect(page.locator('[data-component="composer-editor"]')).toBeEditable()
@@ -260,7 +261,7 @@ test("keeps identically keyed automations on separate servers and starts the dra
   await expect(detail.getByRole("button", { name: "another session" })).toBeVisible()
   const directory = "/projects/remote/worktrees/docs"
   await expect(detail.getByText(directory, { exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "New automation" }).click()
+  await page.getByRole("button", { name: "New routine" }).click()
   const editor = page.locator('[data-component="composer-editor"]')
   await expect(editor).toHaveText(/\/automation/)
   await editor.fill("/automation Review the release notes on Friday")
@@ -271,4 +272,63 @@ test("keeps identically keyed automations on separate servers and starts the dra
     .toMatchObject([
       { server: REMOTE_SERVER, body: { name: "automation", text: "Review the release notes on Friday" } },
     ])
+})
+
+test("groups routines by primary bot, other bot, personal owner, then unavailable owner", async ({ page }) => {
+  const chief = botRosterEntry({ id: "bot_chief", name: "Chief", sessionID: "ses_chief", primary: true })
+  const analyst = botRosterEntry({ id: "bot_analyst", name: "Analyst", sessionID: "ses_analyst" })
+  const unavailable = botRosterEntry({ id: "bot_unavailable", name: "Unavailable", sessionID: "ses_unavailable" })
+  const directory = "/projects/routine-owners"
+  const now = Date.UTC(2026, 10, 17, 9, 10)
+
+  const routine = (id: string, name: string, botID?: string): AutomationInfo => {
+    const result: AutomationInfo = {
+      id,
+      name,
+      projectID: "proj_routine_owners",
+      directory,
+      tz: "UTC",
+      trigger: { type: "every", every: "1 day" },
+      action: { type: "prompt", prompt: `Run ${name}`, to: { session: "ses_chief" } },
+      status: "active",
+      runCount: 0,
+      time: { created: now, updated: now },
+    }
+
+    if (botID) result.botID = botID
+
+    return result
+  }
+
+  await openSession(page, {
+    name: "Routine owners",
+    directory,
+    bots: [analyst, chief],
+    automations: [
+      routine("aut_missing_owner", "Routine with missing owner", unavailable.id),
+      routine("aut_personal", "Personal inbox check"),
+      routine("aut_analyst", "Analyst calendar scan", analyst.id),
+      routine("aut_chief", "Chief daily digest", chief.id),
+    ],
+  })
+  await page.getByRole("button", { name: "Routines", exact: true }).click()
+
+  const owners = page
+    .getByRole("heading", { level: 2 })
+    .filter({ hasText: /^(Chief|Analyst|Personal|Unavailable bot owner)$/ })
+
+  await expect(owners).toHaveText(["Chief", "Analyst", "Personal", "Unavailable bot owner"])
+
+  const chiefGroup = page.getByRole("heading", { level: 2, name: "Chief", exact: true }).locator("..")
+  const analystGroup = page.getByRole("heading", { level: 2, name: "Analyst", exact: true }).locator("..")
+  const personalGroup = page.getByRole("heading", { level: 2, name: "Personal", exact: true }).locator("..")
+
+  const unavailableGroup = page
+    .getByRole("heading", { level: 2, name: "Unavailable bot owner", exact: true })
+    .locator("..")
+
+  await expect(chiefGroup.getByRole("button", { name: /Chief daily digest/ })).toBeVisible()
+  await expect(analystGroup.getByRole("button", { name: /Analyst calendar scan/ })).toBeVisible()
+  await expect(personalGroup.getByRole("button", { name: /Personal inbox check/ })).toBeVisible()
+  await expect(unavailableGroup.getByRole("button", { name: /Routine with missing owner/ })).toBeVisible()
 })

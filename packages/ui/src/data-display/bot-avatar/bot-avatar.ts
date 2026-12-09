@@ -1,3 +1,10 @@
+/* oxlint-disable anti-slop/no-shape-in-symbol-names -- body shape is the persisted avatar customization domain */
+
+import { Option, Schema } from "effect"
+import { defaultCycle, parseCycles, type Cycle } from "./bloub/cycles.js"
+import { DEFAULT_EXPRESSION, EXPRESSIONS, type ExpressionId } from "./bloub/expressions.js"
+import { COLORS, DEFAULT_COLOR, DEFAULT_SHAPE, SHAPES, type ColorId, type ShapeId } from "./bloub/skins.js"
+
 export const BOT_AVATAR_SILHOUETTES = ["circle", "pebble", "droplet", "arch", "triangle", "squircle", "bean"] as const
 
 export type BotAvatarSilhouette = (typeof BOT_AVATAR_SILHOUETTES)[number]
@@ -121,5 +128,162 @@ export function botAvatarEyes(seed: number): BotAvatarEyes {
     left: { x: 24 - spread, y: centerY, rx, ry },
     right: { x: 24 + spread, y: centerY, rx, ry },
     shine: { x: 15 + random() * 4, y: 11 + random() * 4 },
+  }
+}
+
+export interface BloubAvatarConfig {
+  readonly version: 1
+  readonly shape: ShapeId
+  readonly color: ColorId
+  readonly expression: ExpressionId
+  readonly cycles: Cycle[]
+  readonly activeCycleId: string
+  readonly legacy?: BotAvatarSpec
+}
+
+export const BLOUB_AVATAR_PREFIX = "bloub:v1:"
+
+const SHAPE_IDS = ["cercle", "galet", "squircle", "capsule", "triangle", "hexagone", "nuage", "goutte"] as const satisfies readonly ShapeId[]
+
+const COLOR_IDS = ["encre", "creme", "brun", "rouge", "orange", "ambre", "vert", "turquoise", "bleu", "violet", "rose", "gris"] as const satisfies readonly ColorId[]
+
+const EXPRESSION_IDS = [
+  "neutre",
+  "attentif",
+  "surpris",
+  "excite",
+  "heureux",
+  "hilare",
+  "colere",
+  "triste",
+  "effraye",
+  "mefiant",
+  "confus",
+  "curieux",
+  "fier",
+  "timide",
+  "blase",
+  "somnolent",
+] as const satisfies readonly ExpressionId[]
+
+const StoredBloubAvatarConfig = Schema.Struct({
+  version: Schema.Literal(1),
+  shape: Schema.Literals(SHAPE_IDS),
+  color: Schema.Literals(COLOR_IDS),
+  expression: Schema.Literals(EXPRESSION_IDS),
+  cycles: Schema.optional(Schema.Array(Schema.Json)),
+  activeCycleId: Schema.optional(Schema.String),
+  legacy: Schema.optional(Schema.String),
+})
+
+const LEGACY_SHAPE: Record<BotAvatarSilhouette, ShapeId> = {
+  circle: "cercle",
+  pebble: "galet",
+  droplet: "goutte",
+  arch: "capsule",
+  triangle: "triangle",
+  squircle: "squircle",
+  bean: "galet",
+}
+
+const LEGACY_COLOR: Record<BotAvatarColor, ColorId> = {
+  violet: "violet",
+  blue: "bleu",
+  teal: "turquoise",
+  green: "vert",
+  orange: "orange",
+  pink: "rose",
+  red: "rouge",
+  yellow: "ambre",
+  brown: "brun",
+  slate: "gris",
+}
+
+export function defaultBloubAvatarConfig(): BloubAvatarConfig {
+  const cycle = defaultCycle()
+
+  return {
+    version: 1,
+    shape: DEFAULT_SHAPE,
+    color: DEFAULT_COLOR,
+    expression: DEFAULT_EXPRESSION,
+    cycles: [cycle],
+    activeCycleId: cycle.id,
+  }
+}
+
+/** Converts the shipped silhouette:color:seed value without changing persisted data until a user saves. */
+export function migrateBotAvatarSpec(spec: BotAvatarSpec): BloubAvatarConfig {
+  const config = defaultBloubAvatarConfig()
+
+  return {
+    ...config,
+    shape: LEGACY_SHAPE[spec.silhouette],
+    color: LEGACY_COLOR[spec.color],
+    legacy: spec,
+  }
+}
+
+export function parseBloubAvatarConfig(avatar: string | undefined): BloubAvatarConfig | undefined {
+  if (!avatar?.startsWith(BLOUB_AVATAR_PREFIX)) {
+    const legacy = parseBotAvatarSpec(avatar)
+
+    return legacy ? migrateBotAvatarSpec(legacy) : undefined
+  }
+
+  const candidate = Option.getOrUndefined(
+    Schema.decodeUnknownOption(Schema.fromJsonString(StoredBloubAvatarConfig))(avatar.slice(BLOUB_AVATAR_PREFIX.length)),
+  )
+
+  if (!candidate) return undefined
+
+  const cycles = candidate.cycles ? parseCycles(JSON.stringify(candidate.cycles)) : []
+  const kept = cycles.length ? cycles : [defaultCycle()]
+
+  const activeCycleId = candidate.activeCycleId && kept.some((cycle) => cycle.id === candidate.activeCycleId)
+    ? candidate.activeCycleId
+    : kept[0]!.id
+
+  const legacy = candidate.legacy ? parseBotAvatarSpec(candidate.legacy) : undefined
+
+  const config: BloubAvatarConfig = {
+    version: 1,
+    shape: candidate.shape,
+    color: candidate.color,
+    expression: candidate.expression,
+    cycles: kept,
+    activeCycleId,
+  }
+
+  if (legacy) return { ...config, legacy }
+
+  return config
+}
+
+export function resolveBloubAvatarConfig(botID: string, avatar?: string): BloubAvatarConfig {
+  return parseBloubAvatarConfig(avatar) ?? migrateBotAvatarSpec(defaultBotAvatarSpec(botID))
+}
+
+export function formatBloubAvatarConfig(config: BloubAvatarConfig) {
+  const stored = {
+    version: config.version,
+    shape: config.shape,
+    color: config.color,
+    expression: config.expression,
+    cycles: config.cycles,
+    activeCycleId: config.activeCycleId,
+  }
+
+  if (!config.legacy) return `${BLOUB_AVATAR_PREFIX}${JSON.stringify(stored)}`
+
+  return `${BLOUB_AVATAR_PREFIX}${JSON.stringify({ ...stored, legacy: formatBotAvatarSpec(config.legacy) })}`
+}
+
+export function randomBloubAvatarConfig(current = defaultBloubAvatarConfig()): BloubAvatarConfig {
+  return {
+    ...current,
+    shape: SHAPES[Math.floor(Math.random() * SHAPES.length)]!.id,
+    color: COLORS[Math.floor(Math.random() * COLORS.length)]!.id,
+    expression: EXPRESSIONS[Math.floor(Math.random() * EXPRESSIONS.length)]!.id,
   }
 }

@@ -251,6 +251,14 @@ const Group = HttpApiGroup.make("mock")
   .add(HttpApiEndpoint.get("jobList", "/api/experimental/job", { success: Json }))
   .add(HttpApiEndpoint.get("botList", "/api/experimental/bot", { success: Json }))
   .add(
+    HttpApiEndpoint.post("botReset", "/api/experimental/bot/:botID/reset", {
+      params: { botID: Schema.String },
+      payload: JsonPayload,
+      success: Json,
+      error: MockNotFound.pipe(HttpApiSchema.status(404)),
+    }),
+  )
+  .add(
     HttpApiEndpoint.get("automationList", "/api/experimental/automation", {
       query: Schema.Struct({ sessionID: Schema.optional(Schema.String) }),
       success: Json,

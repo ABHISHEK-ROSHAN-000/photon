@@ -150,50 +150,65 @@ export function AutomationsScreen() {
               >
                 <div class="flex flex-col gap-4">
                   <For each={controller.groups()}>
-                    {(group) => {
-                      const done = () => group.status === "done"
-                      const open = () => !done() || controller.state.showDone || !!controller.state.query.trim()
-
-                      return (
-                        <section class="flex flex-col gap-1">
-                          <Show
-                            when={done()}
-                            fallback={
-                              <Show when={group.status !== "active"}>
-                                <h2 class="flex h-6 items-center px-1.5 text-[12px] leading-4 font-medium tracking-[-0.04px] text-v2-text-text-muted">
-                                  {language.t(`automations.status.${group.status}`)}
-                                </h2>
-                              </Show>
-                            }
-                          >
-                            <button
-                              type="button"
-                              aria-expanded={open()}
-                              onClick={controller.toggleDone}
-                              class="flex h-6 w-full items-center gap-1.5 rounded-[6px] px-1.5 text-start text-[12px] leading-4 font-medium tracking-[-0.04px] text-v2-text-text-muted hover:text-v2-text-text-base"
-                            >
-                              <span>{language.t("automations.status.done")}</span>
-                              <Icon
-                                name="fill-triangle-down"
-                                class="shrink-0 transition-transform"
-                                classList={{ "-rotate-90 rtl:rotate-90": !open() }}
-                              />
-                            </button>
-                          </Show>
-                          <Show when={open()}>
-                            <For each={group.items}>
-                              {(entry) => (
-                                <AutomationListRow
-                                  entry={entry}
-                                  selected={controller.selected()?.key === entry.key}
-                                  onSelect={() => controller.select(entry.key)}
-                                />
+                    {(owner) => (
+                      <section class="flex flex-col gap-1.5">
+                        <h2 class="px-1.5 text-[12px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-muted">
+                          {owner.type === "bot"
+                            ? owner.bot.name
+                            : language.t(
+                                owner.type === "personal"
+                                  ? "automations.group.personal"
+                                  : "automations.group.unavailable",
                               )}
-                            </For>
-                          </Show>
-                        </section>
-                      )
-                    }}
+                        </h2>
+                        <For each={owner.groups}>
+                          {(group) => {
+                            const done = () => group.status === "done"
+                            const open = () => !done() || controller.state.showDone || !!controller.state.query.trim()
+
+                            return (
+                              <section class="flex flex-col gap-1">
+                                <Show
+                                  when={done()}
+                                  fallback={
+                                    <Show when={group.status !== "active"}>
+                                      <h3 class="flex h-6 items-center px-1.5 text-[12px] leading-4 font-medium tracking-[-0.04px] text-v2-text-text-muted">
+                                        {language.t(`automations.status.${group.status}`)}
+                                      </h3>
+                                    </Show>
+                                  }
+                                >
+                                  <button
+                                    type="button"
+                                    aria-expanded={open()}
+                                    onClick={controller.toggleDone}
+                                    class="flex h-6 w-full items-center gap-1.5 rounded-[6px] px-1.5 text-start text-[12px] leading-4 font-medium tracking-[-0.04px] text-v2-text-text-muted hover:text-v2-text-text-base"
+                                  >
+                                    <span>{language.t("automations.status.done")}</span>
+                                    <Icon
+                                      name="fill-triangle-down"
+                                      class="shrink-0 transition-transform"
+                                      classList={{ "-rotate-90 rtl:rotate-90": !open() }}
+                                    />
+                                  </button>
+                                </Show>
+                                <Show when={open()}>
+                                  <For each={group.items}>
+                                    {(entry) => (
+                                      <AutomationListRow
+                                        entry={entry}
+                                        selected={controller.selected()?.key === entry.key}
+                                        onSelect={() => controller.select(entry.key)}
+                                      />
+                                    )}
+                                  </For>
+                                </Show>
+                              </section>
+                            )
+                          }}
+                        </For>
+                      </section>
+                    )}
                   </For>
                 </div>
               </Show>

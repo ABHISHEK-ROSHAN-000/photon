@@ -64,7 +64,15 @@ export function BotRoster() {
     ))
   }
 
-  const openDetails = (entry: BotEntry) => {
+  const openDetails = (entry: BotEntry, trigger?: HTMLButtonElement) => {
+    if (trigger) {
+      const active = document.activeElement
+      trigger.focus({
+        preventScroll: true,
+        focusVisible: active instanceof HTMLElement && active.matches(":focus-visible"),
+      })
+    }
+
     void dialog.show(() => (
       <BotDetails
         entry={entry}
@@ -161,6 +169,7 @@ export function BotRoster() {
               {(entry) => {
                 const selected = createMemo(() => selectedKey() === entry.key)
                 const preview = createMemo(() => botPreview(entry))
+                let detailsTrigger: HTMLButtonElement | undefined
 
                 return (
                   <div
@@ -206,12 +215,13 @@ export function BotRoster() {
                         size="small"
                         aria-label={language.t("bot.action.details")}
                         icon={<Icon name="outline-dots" />}
+                        ref={(element) => (detailsTrigger = element)}
                         class="shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-[expanded]:opacity-100"
                       />
                       <Menu.Portal>
                         <Menu.Content class="w-52">
                           <Menu.Item onSelect={() => open(entry)}>{language.t("bot.action.open")}</Menu.Item>
-                          <Menu.Item onSelect={() => openDetails(entry)}>{language.t("bot.action.details")}</Menu.Item>
+                          <Menu.Item onSelect={() => openDetails(entry, detailsTrigger)}>{language.t("bot.action.details")}</Menu.Item>
                           <Show when={entry.bot.running}>
                             <Menu.Item
                               onSelect={() => {
@@ -243,7 +253,7 @@ export function BotRoster() {
                               {language.t("bot.action.setPrimary")}
                             </Menu.Item>
                           </Show>
-                          <Menu.Item onSelect={() => openDetails(entry)}>{language.t("bot.action.reset")}</Menu.Item>
+                          <Menu.Item onSelect={() => openDetails(entry, detailsTrigger)}>{language.t("bot.action.reset")}</Menu.Item>
                         </Menu.Content>
                       </Menu.Portal>
                     </Menu>

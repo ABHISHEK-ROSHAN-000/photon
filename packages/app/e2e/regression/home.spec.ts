@@ -40,7 +40,7 @@ test("Home projects, utility rows, search and recent sessions show keyboard focu
 
   const projectButton = projects.getByRole("button", { name: /HomeFocus/ })
 
-  const automations = projects.getByRole("button", { name: "Automations", exact: true })
+  const routines = projects.getByRole("button", { name: "Routines", exact: true })
 
   const settings = projects.getByRole("button", { name: "Settings", exact: true })
 
@@ -60,12 +60,12 @@ test("Home projects, utility rows, search and recent sessions show keyboard focu
     )
     .toBe("solid")
 
-  // The two project row actions come before the utility buttons, which start with Automations.
+  // The two project row actions come before the utility buttons, which start with Routines.
   await page.keyboard.press("Tab")
   await page.keyboard.press("Tab")
   await page.keyboard.press("Tab")
-  await expect(automations).toBeFocused()
-  await expect(automations).toHaveCSS("outline-style", "solid")
+  await expect(routines).toBeFocused()
+  await expect(routines).toHaveCSS("outline-style", "solid")
   await page.keyboard.press("Tab")
   await expect(settings).toBeFocused()
   await expect(settings).toHaveCSS("outline-style", "solid")

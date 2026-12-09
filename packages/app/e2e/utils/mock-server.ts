@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import type { OpenCodeEvent, AutomationInfo, SessionMessageInfo } from "@opencode/client/promise"
+import type { AutomationInfo, BotRosterEntry, OpenCodeEvent, SessionMessageInfo } from "@opencode/client/promise"
 import { Permission } from "@opencode/schema/permission"
 import { artifactKind, artifactMime } from "@opencode/util/artifact"
 import { Model } from "@opencode/schema/model"
@@ -170,6 +170,10 @@ export interface MockServerConfig {
   onBackground?: (input: { sessionID: string }) => void
   // Serves `/api/experimental/automation*`; defaults to an empty list.
   automations?: AutomationInfo[]
+  // Serves `/api/experimental/bot` for bot-aware UI scenarios.
+  bots?: Resolvable<BotRosterEntry[]>
+  // Records a reset and returns the bot info the server would return after archiving its pinned session.
+  onBotReset?: (input: { botID: string; body: unknown }) => BotRosterEntry
   // Serves the session-scoped persistent PTY routes and their connect WebSockets (`e2e/utils/persistent-pty.ts`).
   // Without it, the server has a working daemon and no terminals; `capability: false` makes the routes answer 503.
   persistentPty?: MockPersistentPtyConfig
@@ -979,7 +983,17 @@ function mockHandlers(
         // No scenario runs background jobs (Code Mode scripts or subagent work), so none is running.
         jobList: () => Effect.succeed({ data: [] }),
         // Most scenarios exercise sessions independently of Photon bots, so their roster starts empty.
-        botList: () => Effect.succeed({ data: [] }),
+        botList: () => Effect.succeed({ data: resolve(config.bots ?? []) }),
+        botReset: (ctx) =>
+          Effect.suspend(() => {
+            const bot =
+              config.onBotReset?.({ botID: ctx.params.botID, body: ctx.payload }) ??
+              resolve(config.bots ?? []).find((item) => item.id === ctx.params.botID)
+
+            if (!bot) return Effect.fail(new MockNotFound({ message: `Bot not found: ${ctx.params.botID}` }))
+
+            return Effect.succeed({ data: bot })
+          }),
         automationList: (ctx) =>
           Effect.sync(() => {
             const list = config.automations ?? []
@@ -1708,6 +1722,7 @@ export function currentSession(session: MockSession, fallbackDirectory?: string)
     title: session.title ?? session.id,
     location: { directory: seed.location?.directory ?? seed.directory ?? fallbackDirectory },
     subpath: session.subpath ?? session.path,
+    metadata: session.metadata,
     revert: session.revert,
   }
 }

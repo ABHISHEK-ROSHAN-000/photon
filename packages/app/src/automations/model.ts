@@ -9,12 +9,14 @@ import { sessionLabel } from "@/session/title"
 import { showToast } from "@/shell/notifications/toast"
 import { useLayout } from "@/shell/state/layout"
 import { useTabs } from "@/shell/tabs/tabs"
+import { useBotSource } from "@/bots/source"
 import type { AutomationInfo } from "@opencode/client/promise"
 import { compareAutomations, triggerLabel } from "./format"
 import { useAutomationSource, type AutomationEntry } from "./source"
 
 export function createAutomationsController() {
   const source = useAutomationSource()
+  const bots = useBotSource()
   const tabs = useTabs()
   const layout = useLayout()
   const language = useLanguage()
@@ -31,7 +33,7 @@ export function createAutomationsController() {
       .map((item) => {
         const row = item.row
 
-        // Sessions may move or be deleted. Neither the creator nor the recipient owns placement.
+        // Sessions may move or be deleted. Neither the source nor recipient owns placement.
         const project = item.ctx.projects
           .list()
           .find(
@@ -50,7 +52,10 @@ export function createAutomationsController() {
           project,
           // An unknown project's ID is a hash; its folder name reads better.
           projectName: project ? displayName(project) : getFilename(row.directory) || row.directory,
-          creator: row.sessionID && name(row.sessionID),
+          sessionName: row.sessionID && name(row.sessionID),
+          bot: row.botID
+            ? bots.entries().find((entry) => entry.server === item.server && entry.bot.id === row.botID)
+            : undefined,
           recipient: row.action.type === "prompt" && row.action.to.session ? name(row.action.to.session) : undefined,
           trigger: triggerLabel(row, language),
         }
@@ -61,14 +66,14 @@ export function createAutomationsController() {
   const filtered = createMemo(() => {
     const needle = state.query.trim().toLowerCase()
 
-    return entries().filter(({ row, trigger, projectName, creator, recipient }) =>
+    return entries().filter(({ row, trigger, projectName, sessionName, recipient }) =>
       [
         row.name,
         row.id,
         trigger,
         projectName,
         row.directory,
-        creator,
+        sessionName,
         recipient,
         row.trigger.type === "event" && row.trigger.server,
         row.action.type === "prompt" && row.action.prompt,
@@ -81,13 +86,44 @@ export function createAutomationsController() {
     )
   })
 
-  const groups = createMemo(() =>
-    statuses.flatMap((status) => {
-      const items = filtered().filter((item) => item.row.status === status)
+  const groups = createMemo(() => {
+    const rows = filtered()
 
-      return items.length ? [{ status, items }] : []
-    }),
-  )
+    const statusGroups = (items: typeof rows) =>
+      statuses.flatMap((status) => {
+        const matching = items.filter((item) => item.row.status === status)
+
+        return matching.length ? [{ status, items: matching }] : []
+      })
+
+    const owners = [
+      ...new Map(rows.flatMap((item) => (item.bot ? [[item.bot.key, item.bot] as const] : []))).values(),
+    ].toSorted(
+      (a, b) =>
+        Number(b.bot.primary) - Number(a.bot.primary) ||
+        a.bot.name.localeCompare(b.bot.name) ||
+        String(a.server).localeCompare(String(b.server)),
+    )
+
+    const byBot = owners.flatMap((entry) => {
+      const items = rows.filter((item) => item.bot?.key === entry.key)
+
+      return items.length
+          ? [{ type: "bot" as const, key: entry.key, bot: entry.bot, groups: statusGroups(items) }]
+        : []
+    })
+
+    const personal = rows.filter((item) => !item.row.botID)
+    const unavailable = rows.filter((item) => item.row.botID && !item.bot)
+
+    return [
+      ...byBot,
+      ...(personal.length ? [{ type: "personal" as const, key: "personal", groups: statusGroups(personal) }] : []),
+      ...(unavailable.length
+        ? [{ type: "unavailable" as const, key: "unavailable", groups: statusGroups(unavailable) }]
+        : []),
+    ]
+  })
 
   const multiProject = createMemo(() => new Set(entries().map((item) => item.projectName)).size > 1)
 

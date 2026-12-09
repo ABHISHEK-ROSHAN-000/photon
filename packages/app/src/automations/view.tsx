@@ -419,15 +419,6 @@ export function AutomationInspector(props: {
           <CopyPathButton path={row().directory} />
         </dd>
 
-        <Show when={row().sessionID && props.entry.creator}>
-          {(name) => (
-            <>
-              <dt class="text-v2-text-text-faint">{t("automations.creator")}</dt>
-              <dd class="min-w-0">{link(() => row().sessionID!, name)}</dd>
-            </>
-          )}
-        </Show>
-
         <Show when={row().expires && row().status !== "done"}>
           <dt class="text-v2-text-text-faint">{t("automations.expires")}</dt>
           <dd class="min-w-0 text-v2-text-text-muted">

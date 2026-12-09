@@ -847,6 +847,7 @@
         "@pierre/highlights": "catalog:",
         "@solid-primitives/event-listener": "catalog:",
         "@solid-primitives/resize-observer": "catalog:",
+        "effect": "catalog:",
         "fuzzysort": "catalog:",
         "katex": "0.18.11",
         "knobs": "npm:@kitlangton/knobs@0.4.0-next.22",

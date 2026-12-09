@@ -1,6 +1,6 @@
 import type { SessionInfo } from "@opencode/client/promise"
 import { BotAvatar } from "@opencode/ui/bot-avatar"
-import { randomBotAvatarSpec, formatBotAvatarSpec } from "@opencode/ui/bot-avatar-spec"
+import { formatBloubAvatarConfig, resolveBloubAvatarConfig } from "@opencode/ui/bot-avatar-spec"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@opencode/ui/dialog"
@@ -14,6 +14,7 @@ import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { parseScheduleText } from "@opencode/schema/automation"
 import { relativeTime, triggerLabel, triggerWords } from "@/automations/format"
+import { BotAvatarEditor } from "./avatar-editor"
 import type { BotEntry } from "./source"
 
 type Tab = "overview" | "routines" | "delegations" | "memory" | "history" | "access"
@@ -45,6 +46,7 @@ export function BotDetails(props: {
   onAction: () => void
   onOpenSession: (sessionID: string) => void
   initialTab?: Tab
+  initialConfirm?: "reset"
 }) {
   const language = useLanguage()
   const dialog = useDialog()
@@ -56,6 +58,7 @@ export function BotDetails(props: {
     name: string
     description: string
     persona: string
+    avatar: string
     busy: boolean
     error: boolean
     confirm: "reset" | "delete" | undefined
@@ -84,9 +87,10 @@ export function BotDetails(props: {
     name: bot().name,
     description: bot().description ?? "",
     persona: bot().persona ?? "",
+    avatar: formatBloubAvatarConfig(resolveBloubAvatarConfig(bot().id, bot().avatar)),
     busy: false,
     error: false,
-    confirm: undefined,
+    confirm: props.initialConfirm,
     replacement: "",
     routineName: "",
     routinePrompt: "",
@@ -279,6 +283,7 @@ export function BotDetails(props: {
         name: state.name.trim() || bot().name,
         description: state.description.trim(),
         persona: state.persona.trim(),
+        avatar: state.avatar,
       }),
     )
 
@@ -308,7 +313,7 @@ export function BotDetails(props: {
       <DialogBody>
         <div data-scrollable class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pb-2">
         <div class="flex items-center gap-3">
-          <BotAvatar botID={bot().id} avatar={bot().avatar} name={bot().name} class="size-12 shrink-0" />
+          <BotAvatar botID={bot().id} avatar={state.avatar} name={bot().name} class="size-12 shrink-0" />
           <div class="flex min-w-0 flex-col gap-0.5">
             <span class="text-[12px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
               {language.t(`bot.status.${bot().status}`)}
@@ -371,17 +376,14 @@ export function BotDetails(props: {
               />
             </div>
 
+            <BotAvatarEditor
+              botID={bot().id}
+              name={state.name || bot().name}
+              value={state.avatar}
+              onChange={(avatar) => setState("avatar", avatar)}
+            />
+
             <div class="flex flex-wrap items-center gap-1.5 border-t border-v2-border-border-base pt-3">
-              <Button
-                size="small"
-                variant="ghost"
-                disabled={state.busy}
-                onClick={() =>
-                  void run(() => api().update({ botID: bot().id, avatar: formatBotAvatarSpec(randomBotAvatarSpec()) }))
-                }
-              >
-                {language.t("bot.action.shuffle")}
-              </Button>
               <Show when={bot().running}>
                 <Button
                   size="small"
